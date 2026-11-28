@@ -269,6 +269,7 @@ const theme = {
 
 /* 5. ICONS + HELPERS */
 const paths = {
+  image: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM4 17l5-5 4 4 3-3 4 4",
   chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
   users: "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6",
   group: "M3 8l9-5 9 5-9 5-9-5ZM3 13l9 5 9-5",
@@ -286,7 +287,7 @@ const logo = `<div class="logo">${logoMark}<span>Shigo Connect</span></div>`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const initials = n => n.split(" ").map(w => w[0]).slice(0, 2).join("");
 const hue = n => [...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-const avatar = (n, cls = "") => `<div class="av ${cls}" style="background:hsl(${hue(n)} 55% 48%)">${esc(initials(n))}</div>`;
+const avatar = (n, cls = "", url = "") => url && String(url).startsWith(config.supabaseUrl) ? `<img class="av ${cls}" src="${esc(url)}" alt="" loading="lazy" style="object-fit:cover">` : `<div class="av ${cls}" style="background:hsl(${hue(n)} 55% 48%)">${esc(initials(n))}</div>`;
 const themeBtn = () => `<button class="icon-btn" data-theme-toggle aria-label="Switch between light and dark mode">${ic(theme.isDark() ? "sun" : "moon")}</button>`;
 
 /* 6. VIEWS */
@@ -449,7 +450,7 @@ document.addEventListener("submit", async e => {
 
 async function loadProfile() {
   if (!state.session) return;
-  const { data } = await client().from("profiles").select("full_name,username,bio,created_at").eq("id", state.session.user.id).maybeSingle();
+  const { data } = await client().from("profiles").select("full_name,username,bio,created_at,avatar_url").eq("id", state.session.user.id).maybeSingle();
   state.profile = data;
 }
 function handleAuth(ev, s) {
@@ -492,7 +493,7 @@ function liveBase(r) {
   if (r === "contacts") return soon("Contacts", "No contacts yet", "Searching for people by name or username arrives in Stage 3.");
   if (r === "groups") return soon("Groups", "No groups yet", "Group chats arrive in Stage 7.");
   if (r === "alerts") return soon("Notifications", "You’re all caught up", "Notifications arrive in Stage 9.");
-  if (r === "profile") return `<div class="page">${bar("Profile", themeBtn())}<div class="card" style="text-align:center">${avatar(name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p></div>
+  if (r === "profile") return `<div class="page">${bar("Profile", themeBtn())}<div class="card" style="text-align:center">${avatar(name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p></div>
   <div class="card"><h3>Account</h3><div class="tg"><span>Email</span><span class="muted">${esc(u.email)}</span></div><div class="tg"><span>Email verified</span><span class="pill">${u.email_confirmed_at ? "Yes" : "No"}</span></div><div class="tg"><span>Joined</span><span class="muted">${p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</span></div></div>
   <p class="muted">Editing your profile and photo arrives in Stage 3.</p></div>`;
   const cur = theme.get(), seg = [["light","Light"],["dark","Dark"],["system","System"]].map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-theme-set="${v}">${l}</button>`).join("");
@@ -503,7 +504,7 @@ function liveBase(r) {
 }
 const s3 = { q: "", results: null, contacts: [], blocked: [], settings: null, view: null, editing: false, note: "", draft: null };
 const uid = () => state.session.user.id;
-const cols = "id,full_name,username,bio,created_at";
+const cols = "id,full_name,username,bio,created_at,avatar_url";
 async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
 async function loadS3() {
   const c = client(), me = uid();
@@ -524,6 +525,7 @@ async function s3act(a, id) {
   else if (a === "view") s3.view = (s3.results || []).concat(s3.contacts, s3.blocked).find(p => p.id === id) || null;
   else if (a === "back") s3.view = null;
   else if (a === "msg") return s4start(id);
+  else if (a === "photo") { document.getElementById("avf").click(); return; }
   else if (a === "add") { const { error } = await c.from("contacts").insert({ owner_id: me, contact_id: id }); if (error) s3.note = "Couldn’t add contact."; else await loadS3(); }
   else if (a === "rem") { await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
   else if (a === "blk") { if (!confirm("Block this person?")) return; await c.from("blocked_users").insert({ blocker_id: me, blocked_id: id }); await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
@@ -551,11 +553,11 @@ async function s3act(a, id) {
   render();
 }
 const noteHtml = () => s3.note ? `<div class="banner" style="margin:0 0 14px" role="status">${esc(s3.note)}</div>` : "";
-const personRow = (p, tag) => `<button class="item card" style="margin-bottom:8px" data-s3="view" data-id="${p.id}">${avatar(p.full_name)}<div class="t"><b>${esc(p.full_name)}</b><span>@${esc(p.username)}</span></div>${tag ? `<span class="pill">${tag}</span>` : ""}</button>`;
+const personRow = (p, tag) => `<button class="item card" style="margin-bottom:8px" data-s3="view" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b>${esc(p.full_name)}</b><span>@${esc(p.username)}</span></div>${tag ? `<span class="pill">${tag}</span>` : ""}</button>`;
 function viewPerson(p) {
   const c = isC(p.id), b = isB(p.id);
   return `<div class="page"><button class="btn s" data-s3="back" style="margin-bottom:14px">${ic("back")} Back</button>
-  <div class="card" style="text-align:center">${avatar(p.full_name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
+  <div class="card" style="text-align:center">${avatar(p.full_name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
   <div class="cta">${b ? "" : c ? `<button class="btn s" data-s3="rem" data-id="${p.id}">Remove contact</button>` : `<button class="btn p" data-s3="add" data-id="${p.id}">Add contact</button>`}<button class="btn p" data-s3="msg" data-id="${p.id}" ${b ? "disabled" : ""}>Message</button>${b ? `<button class="btn s" data-s3="unblk" data-id="${p.id}">Unblock</button>` : `<button class="btn s" data-s3="blk" data-id="${p.id}">Block</button>`}<button class="btn s" data-s3="rep" data-id="${p.id}">Report</button></div></div>`;
 }
 function viewContacts() {
@@ -568,7 +570,7 @@ function viewContacts() {
 function viewMyProfile() {
   const p = state.profile || {}, u = state.session.user, name = p.full_name || "Your account", d = s3.draft || { name: p.full_name || "", un: p.username || "", bio: p.bio || "" };
   const form = `<div class="card"><h3>Edit profile</h3><label for="pe-name">Full name</label><input id="pe-name" type="text" maxlength="80" value="${esc(d.name)}"><label for="pe-user">Username</label><input id="pe-user" type="text" maxlength="20" autocapitalize="none" value="${esc(d.un)}"><label for="pe-bio">Short bio (160 characters max)</label><input id="pe-bio" type="text" maxlength="160" value="${esc(d.bio)}"><div class="cta" style="margin-top:16px"><button class="btn p" data-s3="psave">Save</button><button class="btn s" data-s3="pcancel">Cancel</button></div></div>`;
-  return `<div class="page">${bar("Profile", themeBtn())}${noteHtml()}<div class="card" style="text-align:center">${avatar(name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p>${s3.editing ? "" : `<button class="btn s" style="margin-top:14px" data-s3="pedit">Edit profile</button>`}</div>${s3.editing ? form : ""}
+  return `<div class="page">${bar("Profile", themeBtn())}${noteHtml()}<div class="card" style="text-align:center">${avatar(name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p>${s3.editing ? "" : `<button class="btn s" style="margin-top:14px" data-s3="pedit">Edit profile</button> <button class="btn s" style="margin-top:14px" data-s3="photo">Change photo</button><input type="file" id="avf" accept="image/*" hidden>`}</div>${s3.editing ? form : ""}
   <div class="card"><h3>Account</h3><div class="tg"><span>Email</span><span class="muted">${esc(u.email)}</span></div><div class="tg"><span>Email verified</span><span class="pill">${u.email_confirmed_at ? "Yes" : "No"}</span></div><div class="tg"><span>Joined</span><span class="muted">${p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</span></div></div>
   <p class="muted">Profile photos arrive with media storage in Stage 8.</p></div>`;
 }
@@ -593,8 +595,8 @@ function liveSection(r) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
 /* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
-const chat = { rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
-const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at";
+const chat = { react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
+const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path";
 const fmtT = d => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 async function loadConvos() {
   const c = client(), me = uid();
@@ -615,13 +617,13 @@ async function fetchActive() {
   const { data, error } = await client().from("messages").select(mcols).eq("conversation_id", cid).order("created_at", { ascending: false }).limit(chat.limit + 1);
   if (error || !data || cid !== chat.active) return;
   chat.more = data.length > chat.limit; chat.msgs = data.slice(0, chat.limit).reverse();
-  await fetchRcpt(); markSeen();
+  await fetchRcpt(); await fetchReact(); markSeen();
 }
 function listHtml() {
   const q = ((document.getElementById("cq") || {}).value || "").toLowerCase();
   const rows = chat.convos.filter(c => c.other.full_name.toLowerCase().includes(q)).map(c => {
     const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
-    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name)}<div class="t"><b>${esc(c.other.full_name)}<small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
+    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}<small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
   }).join("");
   return rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`;
 }
@@ -635,8 +637,10 @@ function msgsHtml(c) {
     if (ds !== day) { day = ds; html += `<div class="day">${ds}</div>`; }
     let q = ""; if (m.reply_to) { const o = all.find(x => x.id === m.reply_to); q = `<em>${o ? esc(nm(o.sender_id)) + ": " + esc((o.deleted_at ? "Deleted message" : o.body).slice(0, 60)) : "Earlier message"}</em>`; }
     const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? ticks(m) : "";
-    html += `<div class="b ${own ? "out" : "in"}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : esc(m.body)}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
-    if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap"><button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button><button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : ""}</div>`;
+    html += `<div class="b ${own ? "out" : "in"}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && m.body === "📷 Photo" ? "" : esc(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
+    const rs = chat.react[m.id];
+    if (rs && rs.length && !del) { const gc = {}; rs.forEach(r => { gc[r.emoji] = (gc[r.emoji] || 0) + 1; }); html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:4px;flex-wrap:wrap;margin-top:-2px">${Object.entries(gc).map(([e, n]) => `<button class="pill" style="${rs.some(r => r.emoji === e && r.user_id === uid()) ? "background:var(--brand);color:var(--on-brand)" : ""}" data-s4="rx" data-id="${m.id}|${e}">${e} ${n}</button>`).join("")}</div>`; }
+    if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap">${["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => `<button class="btn s" style="padding:5px 10px" data-s4="rx" data-id="${m.id}|${e}" aria-label="React ${e}">${e}</button>`).join("")}<button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button><button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : ""}</div>`;
   });
   return html;
 }
@@ -648,7 +652,7 @@ function rbarHtml() {
 function paneHtml() {
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
-  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm")}<div class="t"><b>${esc(c.other.full_name)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
@@ -661,11 +665,14 @@ function paintThread(force) {
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
   el.innerHTML = msgsHtml(c); document.getElementById("rbar").innerHTML = rbarHtml();
   if (force || near) el.scrollTop = el.scrollHeight;
+  hydrateMedia();
 }
-function afterRender() { const m = document.getElementById("msgs"); if (m) { m.scrollTop = m.scrollHeight; markSeen(); } }
+function afterRender() { const m = document.getElementById("msgs"); if (m) { m.scrollTop = m.scrollHeight; markSeen(); hydrateMedia(); } }
 async function trySend(m) {
   m.status = "sending"; paintThread(true);
-  const { error } = await client().from("messages").insert({ id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, body: m.body, reply_to: m.reply_to });
+  let error = null;
+  if (m.blob) { const up = await client().storage.from("chat-media").upload(m.media_path, m.blob, { contentType: "image/jpeg" }); if (up.error && !/exists|duplicate/i.test(up.error.message)) error = up.error; }
+  if (!error) { const r = await client().from("messages").insert({ id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, body: m.body, reply_to: m.reply_to, ...(m.media_path ? { media_path: m.media_path } : {}) }); error = r.error; }
   if (error && error.code !== "23505") m.status = "failed";   // 23505 = already saved earlier: safe to treat as sent
   else { chat.pending = chat.pending.filter(x => x.id !== m.id); await fetchActive(); await loadConvos(); paintList(); }
   paintThread(true);
@@ -702,7 +709,13 @@ async function s4act(a, id) {
   else if (a === "del") {
     if (!confirm("Delete this message for everyone?")) return;
     const { error } = await client().from("messages").update({ body: "Deleted message", deleted_at: new Date().toISOString() }).eq("id", id);
-    if (error) return alert("Couldn’t delete the message."); chat.sel = null; await fetchActive(); await loadConvos(); paintList(); paintThread(false);
+    if (error) return alert("Couldn’t delete the message."); const dm = find(id); if (dm && dm.media_path) client().storage.from("chat-media").remove([dm.media_path]).catch(() => {}); chat.sel = null; await fetchActive(); await loadConvos(); paintList(); paintThread(false);
+  }
+  else if (a === "attach") { document.getElementById("mf").click(); }
+  else if (a === "rx") {
+    const [mid, em] = id.split("|"), me = uid(), cur = chat.react[mid] || [], mine = cur.some(r => r.user_id === me && r.emoji === em); chat.sel = null;
+    if (mine) { chat.react[mid] = cur.filter(r => !(r.user_id === me && r.emoji === em)); paintThread(false); await client().from("message_reactions").delete().eq("message_id", mid).eq("user_id", me).eq("emoji", em); }
+    else { chat.react[mid] = cur.concat([{ message_id: mid, user_id: me, emoji: em }]); paintThread(false); const { error } = await client().from("message_reactions").insert({ message_id: mid, user_id: me, emoji: em }); if (error) { await fetchReact(); paintThread(false); } }
   }
   else if (a === "older") { chat.limit += 50; await fetchActive(); paintThread(false); }
   else if (a === "ntf") { await loadConvos(); chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; chat.loaded = true; joinTyping(id); await fetchActive(); go("chats"); }
@@ -716,7 +729,7 @@ async function s4act(a, id) {
     render();
   }
 }
-document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button")) s4act("sel", b.dataset.sel); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button") && !e.target.closest(".pic")) s4act("sel", b.dataset.sel); });
 document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); if (e.target.id === "mi") sendTyping(); });
 setInterval(async () => {
   if (document.hidden || !state.session || location.hash !== "#chats") return;
@@ -734,6 +747,7 @@ function startRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, onMsgEvent)
     .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, () => loadNtf().then(() => { if (location.hash === "#alerts") render(); }))
     .on("postgres_changes", { event: "*", schema: "public", table: "message_receipts" }, refreshSoon)
+    .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, refreshSoon)
     .subscribe(st => { rt.status = st; });
   rt.pres = c.channel("shigo-presence", { config: { presence: { key: uid() } } });
   rt.pres.on("presence", { event: "sync" }, () => { rt.online = new Set(Object.keys(rt.pres.presenceState())); paintSub(); })
@@ -808,7 +822,7 @@ async function loadNtf() {
 function viewAlerts() {
   const g = {}; ntf.list.forEach(n => { const k = n.payload && n.payload.conversation_id; if (!k) return; g[k] = g[k] || { cid: k, sender: n.payload.sender_id, at: n.created_at, unread: 0 }; if (!n.read_at) g[k].unread++; });
   const rows = Object.values(g).map(x => { const p = ntf.people.find(q => q.id === x.sender), name = p ? p.full_name : "Someone";
-    return `<button class="item card" style="margin-bottom:8px" data-s4="ntf" data-id="${x.cid}">${avatar(name)}<div class="t"><b>${esc(name)}<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${x.unread ? '<i class="ndot"></i>' : ""}</button>`; }).join("");
+    return `<button class="item card" style="margin-bottom:8px" data-s4="ntf" data-id="${x.cid}">${avatar(name, "", p && p.avatar_url)}<div class="t"><b>${esc(name)}<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${x.unread ? '<i class="ndot"></i>' : ""}</button>`; }).join("");
   return `<div class="page">${bar("Notifications", themeBtn())}${rows ? `<button class="btn s" style="margin-bottom:14px" data-s4="ntf-all">Mark all as read</button>${rows}` : `<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>New message alerts show up here.</div>`}</div>`;
 }
 function notify(title, body, tag) {
@@ -860,6 +874,71 @@ function notifCard() {
 document.addEventListener("focusin", e => { if (e.target.matches("input,textarea")) document.body.classList.add("kbd"); });
 document.addEventListener("focusout", () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea")) document.body.classList.remove("kbd"); }, 150));
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+/* ---------- Photos and reactions ---------- */
+const okImg = f => f && /^image\//.test(f.type) && !/svg/.test(f.type) && f.size < 15e6;
+function resizeImage(file, max, q, square) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const iw = img.width, ih = img.height, sw = square ? Math.min(iw, ih) : iw, sh = square ? Math.min(iw, ih) : ih, sx = (iw - sw) / 2, sy = (ih - sh) / 2, k = Math.min(1, max / Math.max(sw, sh));
+      const cv = document.createElement("canvas"); cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+      cv.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+      cv.toBlob(b => b ? res(b) : rej(new Error("resize")), "image/jpeg", q);
+    };
+    img.onerror = () => rej(new Error("load")); img.src = u;
+  });
+}
+async function uploadAvatar(f) {
+  if (!okImg(f)) { s3.note = "Choose a photo under 15 MB."; return render(); }
+  s3.note = "Uploading photo…"; render();
+  try {
+    const blob = await resizeImage(f, 512, .85, true), path = `${uid()}/avatar-${Date.now()}.jpg`, st = client().storage.from("avatars");
+    const up = await st.upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" }); if (up.error) throw up.error;
+    const url = st.getPublicUrl(path).data.publicUrl, old = state.profile && state.profile.avatar_url;
+    const u2 = await client().from("profiles").update({ avatar_url: url }).eq("id", uid()); if (u2.error) throw u2.error;
+    if (old && old.includes("/avatars/")) st.remove([old.split("/avatars/")[1]]).catch(() => {});
+    await loadProfile(); s3.note = "Photo updated.";
+  } catch (e) { s3.note = "Couldn’t upload the photo: " + (e.message || "error"); }
+  render();
+}
+async function sendFiles(list) {
+  const files = [...list].slice(0, 5).filter(okImg); if (!files.length || !chat.active) return alert("Please choose photos under 15 MB.");
+  const inp = document.getElementById("mi"), cap = inp ? inp.value.trim() : ""; if (inp) inp.value = "";
+  for (const [i, f] of files.entries()) {
+    let blob; try { blob = await resizeImage(f, 1600, .82); } catch (e) { alert("Couldn’t read that photo."); continue; }
+    const id = crypto.randomUUID();
+    const m = { id, conversation_id: chat.active, sender_id: uid(), body: i === 0 && cap ? cap : "📷 Photo", reply_to: i === 0 ? chat.replyTo : null, created_at: new Date().toISOString(), status: "sending", blob, preview: URL.createObjectURL(blob), media_path: `${chat.active}/${id}.jpg` };
+    chat.pending.push(m); trySend(m);
+  }
+  chat.replyTo = null;
+}
+const mediaUrl = {};
+const picHtml = m => m.media_path ? `<img class="pic" data-mp="${esc(m.media_path)}" ${m.preview ? `src="${m.preview}"` : mediaUrl[m.media_path] ? `src="${mediaUrl[m.media_path]}"` : ""} alt="Photo" style="display:block;max-width:100%;max-height:300px;min-width:140px;min-height:100px;border-radius:12px;margin:0 0 4px;background:rgba(127,127,127,.2);object-fit:cover">` : "";
+async function fetchReact() {
+  const ids = chat.msgs.map(m => m.id); if (!ids.length) return;
+  const { data } = await client().from("message_reactions").select("message_id,user_id,emoji").in("message_id", ids);
+  chat.react = {}; (data || []).forEach(r => { (chat.react[r.message_id] = chat.react[r.message_id] || []).push(r); });
+}
+async function hydrateMedia() {
+  const need = [...new Set([...document.querySelectorAll("img[data-mp]:not([src])")].map(i => i.dataset.mp).filter(x => !mediaUrl[x]))];
+  if (need.length) { const { data } = await client().storage.from("chat-media").createSignedUrls(need, 21600); (data || []).forEach(d => { if (d.signedUrl) mediaUrl[d.path] = d.signedUrl; }); }
+  document.querySelectorAll("img[data-mp]:not([src])").forEach(i => {
+    if (!mediaUrl[i.dataset.mp]) return;
+    i.onload = () => { const m = document.getElementById("msgs"); if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 420) m.scrollTop = m.scrollHeight; };
+    i.src = mediaUrl[i.dataset.mp];
+  });
+}
+document.addEventListener("change", e => {
+  if (e.target.id === "avf" && e.target.files[0]) uploadAvatar(e.target.files[0]);
+  if (e.target.id === "mf" && e.target.files.length) { sendFiles(e.target.files); e.target.value = ""; }
+  if (e.target.id === "avf") e.target.value = "";
+});
+document.addEventListener("click", e => {
+  const i = e.target.closest(".pic"); if (!i || !i.src) return;
+  const o = document.createElement("div");
+  o.style.cssText = "position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:16px";
+  o.innerHTML = `<img src="${esc(i.src)}" alt="Photo" style="max-width:100%;max-height:100%;border-radius:8px">`; o.onclick = () => o.remove(); document.body.appendChild(o);
+});
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
