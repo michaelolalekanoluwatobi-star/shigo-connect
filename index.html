@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shigo Connect</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#0b1020"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Shigo">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <style>
 :root{--bg:#f5f6fa;--surface:#fff;--surface2:#eef0f6;--text:#0e1726;--muted:#5d6880;--line:#e1e5ee;--brand:#2f5bff;--brand2:#18c3a5;--on-brand:#fff;--in:#fff;--out:#2f5bff;--out-text:#fff;--shadow:0 8px 30px rgba(14,23,38,.08);color-scheme:light}
@@ -11,7 +12,7 @@
 :root[data-theme="dark"]{--bg:#0b1020;--surface:#131a2e;--surface2:#1b2440;--text:#eef1fa;--muted:#9aa5c3;--line:#242e4d;--brand:#6b8aff;--brand2:#2fd9b8;--on-brand:#0b1020;--in:#1b2440;--out:#4a6bff;--out-text:#fff;--shadow:0 8px 30px rgba(0,0,0,.4);color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
-:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root{padding-top:env(safe-area-inset-top,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{font:500 15px/1.5 "Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);transition:background .25s,color .25s;-webkit-font-smoothing:antialiased}
 button,input{font:inherit;color:inherit}
@@ -110,6 +111,33 @@ a.lnk,.lnk{color:var(--brand);font-weight:700;cursor:pointer;background:none}
 .tg:first-of-type{border-top:0}
 .pill{font-size:11.5px;font-weight:700;background:var(--surface2);color:var(--muted);padding:3px 10px;border-radius:99px;white-space:nowrap}
 ul.road{padding-left:18px;font-size:14px;color:var(--muted)}ul.road li{margin:3px 0}
+/* --- Liquid-glass bottom bar, pinned to the bottom --- */
+@supports (height:100dvh){html,body{height:100dvh}}
+#root{height:100%}
+:root{--glass:rgba(255,255,255,.55);--glass-line:rgba(255,255,255,.7);--glass-sh:0 12px 32px rgba(20,30,60,.18)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--glass:rgba(28,38,70,.5);--glass-line:rgba(255,255,255,.16);--glass-sh:0 14px 36px rgba(0,0,0,.5)}}
+:root[data-theme="dark"]{--glass:rgba(28,38,70,.5);--glass-line:rgba(255,255,255,.16);--glass-sh:0 14px 36px rgba(0,0,0,.5)}
+.main-wrap{position:relative}
+.nbtn{position:relative}
+.bottom{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:20;display:flex;padding:6px;border-radius:30px;border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.04)),var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);box-shadow:var(--glass-sh),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.1);overflow:hidden}
+.bottom::before{content:"";position:absolute;inset:0 0 50% 0;background:linear-gradient(180deg,rgba(255,255,255,.28),transparent);pointer-events:none}
+.bottom .nbtn{flex:1;width:auto;font-size:10.5px;border-radius:24px;padding:8px 0 6px;transition:transform .35s cubic-bezier(.34,1.56,.64,1),background .25s,color .25s}
+.nbtn:active{transform:scale(.9)}
+.nbtn svg{transition:transform .35s cubic-bezier(.34,1.56,.64,1);filter:drop-shadow(0 1px 1px rgba(0,0,0,.15))}
+.nbtn.on{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.08));box-shadow:inset 0 1px 1px rgba(255,255,255,.7),inset 0 -6px 12px rgba(47,91,255,.14),0 4px 14px rgba(47,91,255,.25)}
+.nbtn.on svg{transform:scale(1.12);stroke-width:2.1}
+.nav{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02)),var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%)}
+.nbadge{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:#ff4d5e;color:#fff;font:700 10px/16px "Manrope",sans-serif;text-align:center;font-style:normal}
+.nbadge:empty{display:none}
+@media(min-width:900px){.bottom{display:none}}
+@media(max-width:899px){.page,.items{padding-bottom:110px}.inthread .bottom,body.kbd .bottom{display:none}}
+.hint{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+.wrap{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+#toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:12px;right:12px;z-index:60;display:flex;justify-content:center;transform:translateY(-160%);transition:transform .4s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+#toast.show{transform:none}
+#toast button{pointer-events:auto;width:100%;max-width:420px;text-align:left;padding:12px 16px;border-radius:20px;border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.03)),var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);box-shadow:var(--glass-sh);display:flex;flex-direction:column}
+#toast span{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ndot{width:9px;height:9px;border-radius:50%;background:var(--brand);flex:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -293,7 +321,7 @@ function viewAuth(mode) {
 }
 
 const tabs = [["chats","chat","Chats"],["contacts","users","Contacts"],["groups","group","Groups"],["alerts","bell","Alerts"],["profile","user","Profile"],["prefs","gear","Settings"]];
-const navHtml = (cls, cur) => tabs.map(([r, i, l]) => `<button class="nbtn ${cur === r ? "on" : ""}" data-go="${r}" ${cur === r ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span></button>`).join("");
+const navHtml = (cls, cur) => tabs.map(([r, i, l]) => `<button class="nbtn ${cur === r ? "on" : ""}" data-go="${r}" ${cur === r ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${r === "chats" || r === "alerts" ? `<i class="nbadge" data-badge="${r}">${badgeVal(r)}</i>` : ""}</button>`).join("");
 
 function chatList() {
   const q = state.q.toLowerCase();
@@ -337,7 +365,7 @@ function viewSection(r) {
 }
 
 function viewApp(r) {
-  return `<div id="app">${state.session ? "" : '<div class="demo">Demo preview: sample people and messages, not real. Accounts and sending are not live yet.</div>'}
+  return `<div id="app" class="${state.open && r === "chats" && (state.session ? chat.active : state.convo) ? "inthread" : ""}">${state.session ? "" : '<div class="demo">Demo preview: sample people and messages, not real. Accounts and sending are not live yet.</div>'}
   <div class="shell"><nav class="nav" aria-label="Main">${logoMark}<div style="height:12px"></div>${navHtml("", r)}</nav>
   <div class="main-wrap" style="flex:1;min-width:0;display:flex;flex-direction:column">${viewSection(r)}<nav class="bottom" aria-label="Main">${navHtml("", r)}</nav></div></div></div>`;
 }
@@ -412,11 +440,11 @@ function handleAuth(ev, s) {
   const prev = state.session && state.session.user.id;
   state.session = s;
   if (ev === "PASSWORD_RECOVERY") state.recovery = true;
-  if (!s) { state.profile = null; chat.convos = []; chat.msgs = []; chat.active = null; chat.loaded = false; chat.pending = []; }
+  if (!s) { state.profile = null; chat.convos = []; chat.msgs = []; chat.active = null; chat.loaded = false; chat.pending = []; stopRealtime(); }
   if (["SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && s.user.id !== prev)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); }, 0);
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); startRealtime(); }, 0);
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -463,7 +491,7 @@ const cols = "id,full_name,username,bio,created_at";
 async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
 async function loadS3() {
   const c = client(), me = uid();
-  const [a, b, s] = await Promise.all([c.from("contacts").select("contact_id").eq("owner_id", me), c.from("blocked_users").select("blocked_id").eq("blocker_id", me), c.from("user_settings").select("show_online,show_last_seen").eq("user_id", me).maybeSingle()]);
+  const [a, b, s] = await Promise.all([c.from("contacts").select("contact_id").eq("owner_id", me), c.from("blocked_users").select("blocked_id").eq("blocker_id", me), c.from("user_settings").select("show_online,show_last_seen,notifications_enabled").eq("user_id", me).maybeSingle()]);
   s3.contacts = await peopleByIds((a.data || []).map(x => x.contact_id));
   s3.blocked = await peopleByIds((b.data || []).map(x => x.blocked_id));
   s3.settings = s.data;
@@ -502,7 +530,7 @@ async function s3act(a, id) {
   else if (a === "priv") {
     const cur = s3.settings || { show_online: true, show_last_seen: true }, v = !cur[id];
     const { error } = await c.from("user_settings").update({ [id]: v }).eq("user_id", me);
-    if (error) s3.note = "Couldn’t save that setting."; else s3.settings = { ...cur, [id]: v };
+    if (error) s3.note = "Couldn’t save that setting."; else { s3.settings = { ...cur, [id]: v }; if (id === "show_online") syncPresence(); }
   }
   render();
 }
@@ -534,13 +562,14 @@ function viewPrefs() {
   const sw = (k, l) => `<div class="tg"><span>${l}</span><button class="btn s" style="padding:6px 16px" data-s3="priv" data-id="${k}" aria-pressed="${st[k]}">${st[k] ? "On" : "Off"}</button></div>`;
   return `<div class="page">${bar("Settings")}${noteHtml()}
   <div class="card"><h3>Appearance</h3><p class="muted" style="margin-bottom:10px">Saved on this device.</p><div class="seg" role="group" aria-label="Theme">${seg}</div></div>
-  <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">Your choices are saved now. They take effect when online status arrives in Stage 5.</p></div>
+  <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">“Show when I’m online” is live now. “Last seen” will take effect in a later update.</p></div>
   <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
-  <div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div><div class="tg"><span>Notifications</span><span class="pill">Stage 9</span></div></div></div>`;
+  ${notifCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
   if (r === "chats") return viewChats();
+  if (r === "alerts") return viewAlerts();
   if (r === "contacts") return viewContacts();
   if (r === "profile") return viewMyProfile();
   if (r === "prefs") return viewPrefs();
@@ -548,7 +577,7 @@ function liveSection(r) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
 /* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
-const chat = { convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
+const chat = { rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
 const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at";
 const fmtT = d => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 async function loadConvos() {
@@ -563,18 +592,20 @@ async function loadConvos() {
     const o = (oth || []).find(x => x.conversation_id === id), other = people.find(p => p.id === (o && o.user_id));
     return other ? { id, other, last: (ms || []).find(m => m.conversation_id === id) } : null;
   }).filter(Boolean).sort((a, b) => new Date(b.last ? b.last.created_at : 0) - new Date(a.last ? a.last.created_at : 0));
+  chat.recent = ms || []; await syncAcks();
 }
 async function fetchActive() {
   const cid = chat.active; if (!cid) return;
   const { data, error } = await client().from("messages").select(mcols).eq("conversation_id", cid).order("created_at", { ascending: false }).limit(chat.limit + 1);
   if (error || !data || cid !== chat.active) return;
   chat.more = data.length > chat.limit; chat.msgs = data.slice(0, chat.limit).reverse();
+  await fetchRcpt(); markSeen();
 }
 function listHtml() {
   const q = ((document.getElementById("cq") || {}).value || "").toLowerCase();
   const rows = chat.convos.filter(c => c.other.full_name.toLowerCase().includes(q)).map(c => {
     const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
-    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name)}<div class="t"><b>${esc(c.other.full_name)}<small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div></button>`;
+    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name)}<div class="t"><b>${esc(c.other.full_name)}<small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
   }).join("");
   return rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`;
 }
@@ -587,7 +618,7 @@ function msgsHtml(c) {
     const ds = new Date(m.created_at).toLocaleDateString(), own = m.sender_id === uid(), del = !!m.deleted_at;
     if (ds !== day) { day = ds; html += `<div class="day">${ds}</div>`; }
     let q = ""; if (m.reply_to) { const o = all.find(x => x.id === m.reply_to); q = `<em>${o ? esc(nm(o.sender_id)) + ": " + esc((o.deleted_at ? "Deleted message" : o.body).slice(0, 60)) : "Earlier message"}</em>`; }
-    const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? "✓" : "";
+    const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? ticks(m) : "";
     html += `<div class="b ${own ? "out" : "in"}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : esc(m.body)}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
     if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap"><button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button><button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : ""}</div>`;
   });
@@ -601,13 +632,13 @@ function rbarHtml() {
 function paneHtml() {
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
-  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm")}<div class="t"><b>${esc(c.other.full_name)}</b><small>@${esc(c.other.username)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ means saved on the server. Delivered and read marks arrive in Stage 5.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm")}<div class="t"><b>${esc(c.other.full_name)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
   return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", themeBtn())}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
 }
-function paintList() { const el = document.getElementById("items"); if (el) el.innerHTML = listHtml(); }
+function paintList() { const el = document.getElementById("items"); if (el) el.innerHTML = listHtml(); paintBadge(); }
 function paintThread(force) {
   const el = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
   if (!el || !c) { if (!el && chat.active && document.getElementById("pane") && c) document.getElementById("pane").innerHTML = paneHtml(); return; }
@@ -615,7 +646,7 @@ function paintThread(force) {
   el.innerHTML = msgsHtml(c); document.getElementById("rbar").innerHTML = rbarHtml();
   if (force || near) el.scrollTop = el.scrollHeight;
 }
-function afterRender() { const m = document.getElementById("msgs"); if (m) m.scrollTop = m.scrollHeight; }
+function afterRender() { const m = document.getElementById("msgs"); if (m) { m.scrollTop = m.scrollHeight; markSeen(); } }
 async function trySend(m) {
   m.status = "sending"; paintThread(true);
   const { error } = await client().from("messages").insert({ id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, body: m.body, reply_to: m.reply_to });
@@ -627,11 +658,11 @@ async function s4start(personId) {
   const { data, error } = await client().rpc("start_direct_conversation", { other: personId });
   if (error) { s3.note = "Couldn’t start the chat. You may not be able to message this person."; return render(); }
   s3.view = null; await loadConvos(); chat.active = data; chat.loaded = true; chat.sel = null; chat.limit = 50; state.open = true;
-  await fetchActive(); go("chats");
+  joinTyping(chat.active); await fetchActive(); go("chats");
 }
 async function s4act(a, id) {
   const find = i => chat.msgs.find(m => m.id === i);
-  if (a === "open") { chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; await fetchActive(); render(); }
+  if (a === "open") { chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; joinTyping(id); await fetchActive(); render(); }
   else if (a === "send") {
     const inp = document.getElementById("mi"); if (!inp || !chat.active) return;
     const body = inp.value.trim(); if (!body) return;
@@ -658,14 +689,152 @@ async function s4act(a, id) {
     if (error) return alert("Couldn’t delete the message."); chat.sel = null; await fetchActive(); await loadConvos(); paintList(); paintThread(false);
   }
   else if (a === "older") { chat.limit += 50; await fetchActive(); paintThread(false); }
+  else if (a === "ntf") { await loadConvos(); chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; chat.loaded = true; joinTyping(id); await fetchActive(); go("chats"); }
+  else if (a === "ntf-all") { await client().from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", uid()).is("read_at", null); await loadNtf(); render(); }
+  else if (a === "notif-on" || a === "notif-off") {
+    let on = a === "notif-on";
+    if (on) { let pm = Notification.permission; if (pm === "default") pm = await Notification.requestPermission(); on = pm === "granted"; }
+    await client().from("user_settings").update({ notifications_enabled: on }).eq("user_id", uid());
+    s3.settings = { ...(s3.settings || {}), notifications_enabled: on };
+    if (on) notify("Notifications are on", "You’ll see alerts for new messages.", "welcome");
+    render();
+  }
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button")) s4act("sel", b.dataset.sel); });
-document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); });
+document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); if (e.target.id === "mi") sendTyping(); });
 setInterval(async () => {
   if (document.hidden || !state.session || location.hash !== "#chats") return;
   await loadConvos(); await fetchActive(); paintList(); paintThread(false);
-}, 5000);
+}, 20000); // safety net only; Realtime delivers messages instantly
 
+/* ---------- Stage 5: Realtime, receipts, typing, presence ---------- */
+const rt = { db: null, pres: null, typ: null, lastTyp: 0, online: new Set(), typingUntil: 0, debounce: null, acked: new Set(), read: new Set(), uidFor: null };
+const ticks = m => { const r = chat.rcpt[m.id]; return r && r.read_at ? `<span style="color:var(--brand2)">✓✓ Read</span>` : r && r.delivered_at ? "✓✓ Delivered" : "✓ Sent"; };
+const readingNow = () => document.visibilityState === "visible" && location.hash === "#chats" && !!chat.active && (state.open || innerWidth >= 900);
+function startRealtime() {
+  if (!state.session || (rt.uidFor === uid() && rt.db)) return;
+  stopRealtime(); rt.uidFor = uid(); const c = client();
+  rt.db = c.channel("shigo-db")
+    .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, onMsgEvent)
+    .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, () => loadNtf().then(() => { if (location.hash === "#alerts") render(); }))
+    .on("postgres_changes", { event: "*", schema: "public", table: "message_receipts" }, refreshSoon)
+    .subscribe(st => { rt.status = st; });
+  rt.pres = c.channel("shigo-presence", { config: { presence: { key: uid() } } });
+  rt.pres.on("presence", { event: "sync" }, () => { rt.online = new Set(Object.keys(rt.pres.presenceState())); paintSub(); })
+    .subscribe(st => { if (st === "SUBSCRIBED") syncPresence(); });
+  if (chat.active) joinTyping(chat.active);
+  loadNtf();
+}
+function stopRealtime() {
+  if (sb) [rt.db, rt.pres, rt.typ].forEach(ch => ch && sb.removeChannel(ch));
+  rt.db = rt.pres = rt.typ = null; rt.online = new Set(); rt.uidFor = null; rt.status = null; ntf.list = []; rt.acked.clear(); rt.read.clear();
+}
+function syncPresence() { if (!rt.pres) return; (!s3.settings || s3.settings.show_online !== false) ? rt.pres.track({ at: Date.now() }) : rt.pres.untrack(); }
+function refreshSoon() { clearTimeout(rt.debounce); rt.debounce = setTimeout(async () => { await loadConvos(); await fetchActive(); paintList(); paintThread(false); }, 250); }
+function joinTyping(cid) {
+  if (rt.typ && sb) { sb.removeChannel(rt.typ); rt.typ = null; }
+  if (!cid || !state.session) return;
+  rt.typ = client().channel("typing:" + cid).on("broadcast", { event: "typing" }, ({ payload }) => {
+    if (payload && payload.u !== uid()) { rt.typingUntil = Date.now() + 3500; paintSub(); setTimeout(paintSub, 3600); }
+  }).subscribe();
+}
+function sendTyping() { if (!rt.typ || Date.now() - rt.lastTyp < 2000) return; rt.lastTyp = Date.now(); rt.typ.send({ type: "broadcast", event: "typing", payload: { u: uid() } }); }
+function subText(c) { return Date.now() < rt.typingUntil ? "typing…" : rt.online.has(c.other.id) ? "Online" : "@" + esc(c.other.username); }
+function paintSub() { const el = document.getElementById("psub"), c = chat.convos.find(x => x.id === chat.active); if (el && c) el.innerHTML = subText(c); }
+async function fetchRcpt() {
+  const ids = chat.msgs.filter(m => m.sender_id === uid()).map(m => m.id); if (!ids.length) return;
+  const { data } = await client().from("message_receipts").select("message_id,delivered_at,read_at").in("message_id", ids);
+  (data || []).forEach(r => { chat.rcpt[r.message_id] = r; });
+}
+async function syncAcks() {   // marks messages I received as delivered, and counts unread
+  const me = uid(), others = chat.recent.filter(m => m.sender_id !== me && !m.deleted_at), ids = others.map(m => m.id);
+  chat.unread = {}; if (!ids.length) return;
+  const c = client(), { data: mine } = await c.from("message_receipts").select("message_id,read_at").eq("user_id", me).in("message_id", ids);
+  const have = new Set((mine || []).map(r => r.message_id)), seen = new Set((mine || []).filter(r => r.read_at).map(r => r.message_id));
+  const fresh = others.filter(m => !have.has(m.id) && !rt.acked.has(m.id));
+  if (fresh.length) {
+    const now = new Date().toISOString();
+    const { error } = await c.from("message_receipts").upsert(fresh.map(m => ({ message_id: m.id, user_id: me, delivered_at: now })), { onConflict: "message_id,user_id" });
+    if (!error) fresh.forEach(m => rt.acked.add(m.id));
+  }
+  others.forEach(m => { if (!seen.has(m.id) && !rt.read.has(m.id) && !(readingNow() && m.conversation_id === chat.active)) chat.unread[m.conversation_id] = (chat.unread[m.conversation_id] || 0) + 1; });
+}
+async function markSeen() {   // only when the conversation is actually on screen
+  if (!readingNow() || !state.session) return;
+  const me = uid(), todo = chat.msgs.filter(m => m.sender_id !== me && !m.deleted_at && !rt.read.has(m.id)); if (!todo.length) return;
+  const now = new Date().toISOString();
+  const { error } = await client().from("message_receipts").upsert(todo.map(m => ({ message_id: m.id, user_id: me, read_at: now })), { onConflict: "message_id,user_id" });
+  if (!error) {
+    todo.forEach(m => { rt.read.add(m.id); rt.acked.add(m.id); }); chat.unread[chat.active] = 0;
+    ntf.list.forEach(n => { if (n.payload && n.payload.conversation_id === chat.active) n.read_at = n.read_at || now; });
+    client().from("notifications").update({ read_at: now }).eq("user_id", me).is("read_at", null).filter("payload->>conversation_id", "eq", chat.active).then(() => {});
+    paintList();
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { markSeen(); if (state.session) refreshSoon(); } });
+/* ---------- Instant delivery, notifications, glass UI helpers ---------- */
+const ntf = { list: [], people: [] };
+const unreadTotal = () => Object.values(chat.unread || {}).reduce((a, b) => a + b, 0);
+const badgeVal = r => { const n = r === "chats" ? unreadTotal() : ntf.list.filter(x => !x.read_at).length; return n ? String(n) : ""; };
+function paintBadge() {
+  document.querySelectorAll("[data-badge]").forEach(e => { e.textContent = badgeVal(e.dataset.badge); });
+  const n = unreadTotal();
+  document.title = (n ? "(" + n + ") " : "") + "Shigo Connect";
+  try { if (n) navigator.setAppBadge && navigator.setAppBadge(n); else navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {}
+}
+async function loadNtf() {
+  if (!state.session) return;
+  const { data } = await client().from("notifications").select("id,type,payload,read_at,created_at").order("created_at", { ascending: false }).limit(50);
+  ntf.list = data || [];
+  ntf.people = await peopleByIds([...new Set(ntf.list.map(n => n.payload && n.payload.sender_id).filter(Boolean))]);
+  paintBadge();
+}
+function viewAlerts() {
+  const g = {}; ntf.list.forEach(n => { const k = n.payload && n.payload.conversation_id; if (!k) return; g[k] = g[k] || { cid: k, sender: n.payload.sender_id, at: n.created_at, unread: 0 }; if (!n.read_at) g[k].unread++; });
+  const rows = Object.values(g).map(x => { const p = ntf.people.find(q => q.id === x.sender), name = p ? p.full_name : "Someone";
+    return `<button class="item card" style="margin-bottom:8px" data-s4="ntf" data-id="${x.cid}">${avatar(name)}<div class="t"><b>${esc(name)}<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${x.unread ? '<i class="ndot"></i>' : ""}</button>`; }).join("");
+  return `<div class="page">${bar("Notifications", themeBtn())}${rows ? `<button class="btn s" style="margin-bottom:14px" data-s4="ntf-all">Mark all as read</button>${rows}` : `<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>New message alerts show up here.</div>`}</div>`;
+}
+function notify(title, body, tag) {
+  if (!("Notification" in window) || Notification.permission !== "granted" || !(s3.settings && s3.settings.notifications_enabled === true)) return;
+  const o = { body, tag, icon: "icon-192.png" };
+  try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification(title, o) : new Notification(title, o)).catch(() => {}); else new Notification(title, o); } catch (e) {}
+}
+function toast(name, body, cid) {
+  let t = document.getElementById("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
+  t.innerHTML = `<button data-s4="ntf" data-id="${cid}"><b>${esc(name)}</b><span>${esc(body.slice(0, 80))}</span></button>`; t.className = "show";
+  clearTimeout(t._h); t._h = setTimeout(() => { t.className = ""; }, 4500);
+}
+function onIncoming(m) {
+  if (readingNow() && m.conversation_id === chat.active) return;
+  const c = chat.convos.find(x => x.id === m.conversation_id), name = c ? c.other.full_name : "New message";
+  if (document.hidden) notify(name, m.deleted_at ? "Message" : m.body, m.conversation_id); else toast(name, m.body, m.conversation_id);
+}
+function onMsgEvent(p) {   // fast path: show the new message straight from the Realtime payload
+  const m = p.new, me = state.session ? uid() : null;
+  if (p.eventType === "INSERT" && m && m.sender_id !== me) {
+    const known = chat.convos.find(x => x.id === m.conversation_id);
+    if (m.conversation_id === chat.active && !chat.msgs.some(x => x.id === m.id)) { chat.msgs.push(m); paintThread(false); }
+    if (known) { known.last = m; chat.recent.unshift(m); chat.convos.sort((a, b) => new Date(b.last ? b.last.created_at : 0) - new Date(a.last ? a.last.created_at : 0)); }
+    paintList(); onIncoming(m);
+    syncAcks().then(() => paintList()); markSeen();
+    if (!known) refreshSoon();
+    return;
+  }
+  refreshSoon();
+}
+function notifCard() {
+  const sup = "Notification" in window, perm = sup ? Notification.permission : "unsupported", on = perm === "granted" && !!(s3.settings && s3.settings.notifications_enabled);
+  let msg, btn = "";
+  if (!sup) msg = "This browser can’t show notifications. On iPhone, tap Share, then Add to Home Screen, and open Shigo Connect from your Home Screen. Then come back here.";
+  else if (perm === "denied") msg = "Notifications are blocked. Allow them for this site in your browser or phone settings.";
+  else if (on) { msg = "On. You’ll be alerted about new messages while the app is open or running in the background."; btn = `<button class="btn s" data-s4="notif-off">Turn off</button>`; }
+  else { msg = "Get alerted when someone messages you."; btn = `<button class="btn p" data-s4="notif-on">Turn on notifications</button>`; }
+  return `<div class="card"><h3>Notifications</h3><p class="muted" style="margin-bottom:12px">${msg}</p>${btn}<p class="muted" style="font-size:13px;margin-top:10px">Alerts when the app is fully closed need a push server. That is the next update.<br>Live updates: ${rt.status === "SUBSCRIBED" ? "connected" : "not connected (" + (rt.status || "starting") + ")"}</p></div>`;
+}
+document.addEventListener("focusin", e => { if (e.target.matches("input,textarea")) document.body.classList.add("kbd"); });
+document.addEventListener("focusout", () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea")) document.body.classList.remove("kbd"); }, 150));
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 theme.apply();
 render();
 if (window.supabase) subscribe();
