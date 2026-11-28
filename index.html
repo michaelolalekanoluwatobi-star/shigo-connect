@@ -268,7 +268,7 @@ function viewWelcome() {
     <div><b>Works on every screen</b><span class="muted">Phone, tablet or desktop, with light and dark themes.</span></div>
     <div><b>Open to everyone</b><span class="muted">Anyone can register. No invitations needed.</span></div>
   </section>
-  <p class="note">Accounts are live. Messaging is not live yet, and the sample people and messages in the preview are demonstrations only.</p>
+  <p class="note">Accounts are live. Private messaging is live between registered accounts. The sample people and messages in the preview are demonstrations only.</p>
 </div>`;
 }
 
@@ -351,7 +351,7 @@ function render() {
   const root = document.getElementById("root");
   root.innerHTML = state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
   if (appRoutes.includes(r)) { const m = root.querySelector(".main"); if (m) m.parentElement.style.minHeight = "0"; }
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); afterRender();
 }
 const go = r => { location.hash === "#" + r ? render() : (location.hash = r); };
 window.addEventListener("hashchange", render);
@@ -369,6 +369,7 @@ document.addEventListener("click", e => {
   else if (d.chatwith) { const c = convos.find(x => x.with === d.chatwith); state.convo = c ? c.id : null; state.open = true; go("chats"); }
   else if (d.chatgroup) { const c = convos.find(x => x.group === d.chatgroup); state.convo = c ? c.id : null; state.open = true; go("chats"); }
   else if (d.s3) s3act(d.s3, d.id);
+  else if (d.s4) s4act(d.s4, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { authService.signOut(); }
 });
@@ -411,7 +412,7 @@ function handleAuth(ev, s) {
   const prev = state.session && state.session.user.id;
   state.session = s;
   if (ev === "PASSWORD_RECOVERY") state.recovery = true;
-  if (!s) state.profile = null;
+  if (!s) { state.profile = null; chat.convos = []; chat.msgs = []; chat.active = null; chat.loaded = false; chat.pending = []; }
   if (["SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && s.user.id !== prev)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
@@ -478,6 +479,7 @@ async function s3act(a, id) {
   }
   else if (a === "view") s3.view = (s3.results || []).concat(s3.contacts, s3.blocked).find(p => p.id === id) || null;
   else if (a === "back") s3.view = null;
+  else if (a === "msg") return s4start(id);
   else if (a === "add") { const { error } = await c.from("contacts").insert({ owner_id: me, contact_id: id }); if (error) s3.note = "Couldn’t add contact."; else await loadS3(); }
   else if (a === "rem") { await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
   else if (a === "blk") { if (!confirm("Block this person?")) return; await c.from("blocked_users").insert({ blocker_id: me, blocked_id: id }); await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
@@ -510,7 +512,7 @@ function viewPerson(p) {
   const c = isC(p.id), b = isB(p.id);
   return `<div class="page"><button class="btn s" data-s3="back" style="margin-bottom:14px">${ic("back")} Back</button>
   <div class="card" style="text-align:center">${avatar(p.full_name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
-  <div class="cta">${b ? "" : c ? `<button class="btn s" data-s3="rem" data-id="${p.id}">Remove contact</button>` : `<button class="btn p" data-s3="add" data-id="${p.id}">Add contact</button>`}<button class="btn s" disabled>Message · Stage 4</button>${b ? `<button class="btn s" data-s3="unblk" data-id="${p.id}">Unblock</button>` : `<button class="btn s" data-s3="blk" data-id="${p.id}">Block</button>`}<button class="btn s" data-s3="rep" data-id="${p.id}">Report</button></div></div>`;
+  <div class="cta">${b ? "" : c ? `<button class="btn s" data-s3="rem" data-id="${p.id}">Remove contact</button>` : `<button class="btn p" data-s3="add" data-id="${p.id}">Add contact</button>`}<button class="btn p" data-s3="msg" data-id="${p.id}" ${b ? "disabled" : ""}>Message</button>${b ? `<button class="btn s" data-s3="unblk" data-id="${p.id}">Unblock</button>` : `<button class="btn s" data-s3="blk" data-id="${p.id}">Block</button>`}<button class="btn s" data-s3="rep" data-id="${p.id}">Report</button></div></div>`;
 }
 function viewContacts() {
   if (s3.view) return viewPerson(s3.view);
@@ -538,12 +540,132 @@ function viewPrefs() {
   <div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div><div class="tg"><span>Notifications</span><span class="pill">Stage 9</span></div></div></div>`;
 }
 function liveSection(r) {
+  if (r === "chats") return viewChats();
   if (r === "contacts") return viewContacts();
   if (r === "profile") return viewMyProfile();
   if (r === "prefs") return viewPrefs();
   return liveBase(r);
 }
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
+/* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
+const chat = { convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
+const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at";
+const fmtT = d => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+async function loadConvos() {
+  const c = client(), me = uid();
+  const { data: mem } = await c.from("conversation_members").select("conversation_id").eq("user_id", me);
+  const ids = (mem || []).map(x => x.conversation_id);
+  if (!ids.length) { chat.convos = []; return; }
+  const { data: oth } = await c.from("conversation_members").select("conversation_id,user_id").in("conversation_id", ids).neq("user_id", me);
+  const people = await peopleByIds([...new Set((oth || []).map(x => x.user_id))]);
+  const { data: ms } = await c.from("messages").select(mcols).in("conversation_id", ids).order("created_at", { ascending: false }).limit(200);
+  chat.convos = ids.map(id => {
+    const o = (oth || []).find(x => x.conversation_id === id), other = people.find(p => p.id === (o && o.user_id));
+    return other ? { id, other, last: (ms || []).find(m => m.conversation_id === id) } : null;
+  }).filter(Boolean).sort((a, b) => new Date(b.last ? b.last.created_at : 0) - new Date(a.last ? a.last.created_at : 0));
+}
+async function fetchActive() {
+  const cid = chat.active; if (!cid) return;
+  const { data, error } = await client().from("messages").select(mcols).eq("conversation_id", cid).order("created_at", { ascending: false }).limit(chat.limit + 1);
+  if (error || !data || cid !== chat.active) return;
+  chat.more = data.length > chat.limit; chat.msgs = data.slice(0, chat.limit).reverse();
+}
+function listHtml() {
+  const q = ((document.getElementById("cq") || {}).value || "").toLowerCase();
+  const rows = chat.convos.filter(c => c.other.full_name.toLowerCase().includes(q)).map(c => {
+    const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
+    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name)}<div class="t"><b>${esc(c.other.full_name)}<small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div></button>`;
+  }).join("");
+  return rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`;
+}
+function msgsHtml(c) {
+  const all = [...chat.msgs, ...chat.pending.filter(p => p.conversation_id === c.id && !chat.msgs.some(x => x.id === p.id))];
+  const nm = id => id === uid() ? "You" : c.other.full_name.split(" ")[0];
+  let html = chat.more ? `<button class="btn s" style="align-self:center" data-s4="older">Load older messages</button>` : "", day = "";
+  if (!all.length) html += `<div class="empty"><h3>Say hello</h3>This is the start of your conversation with ${esc(c.other.full_name)}.</div>`;
+  all.forEach(m => {
+    const ds = new Date(m.created_at).toLocaleDateString(), own = m.sender_id === uid(), del = !!m.deleted_at;
+    if (ds !== day) { day = ds; html += `<div class="day">${ds}</div>`; }
+    let q = ""; if (m.reply_to) { const o = all.find(x => x.id === m.reply_to); q = `<em>${o ? esc(nm(o.sender_id)) + ": " + esc((o.deleted_at ? "Deleted message" : o.body).slice(0, 60)) : "Earlier message"}</em>`; }
+    const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? "✓" : "";
+    html += `<div class="b ${own ? "out" : "in"}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : esc(m.body)}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
+    if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap"><button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button><button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : ""}</div>`;
+  });
+  return html;
+}
+function rbarHtml() {
+  const find = id => chat.msgs.find(m => m.id === id);
+  const t = chat.editing ? "Editing message" : chat.replyTo ? "Replying to: " + esc(((find(chat.replyTo) || {}).body || "").slice(0, 50)) : "";
+  return t ? `<div class="hint" style="padding:8px 12px;border-top:1px solid var(--line)">${t} <button class="lnk" data-s4="cancel">Cancel</button></div>` : "";
+}
+function paneHtml() {
+  const c = chat.convos.find(x => x.id === chat.active);
+  if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm")}<div class="t"><b>${esc(c.other.full_name)}</b><small>@${esc(c.other.username)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ means saved on the server. Delivered and read marks arrive in Stage 5.</div>`;
+}
+function viewChats() {
+  if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
+  return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", themeBtn())}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
+}
+function paintList() { const el = document.getElementById("items"); if (el) el.innerHTML = listHtml(); }
+function paintThread(force) {
+  const el = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
+  if (!el || !c) { if (!el && chat.active && document.getElementById("pane") && c) document.getElementById("pane").innerHTML = paneHtml(); return; }
+  const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+  el.innerHTML = msgsHtml(c); document.getElementById("rbar").innerHTML = rbarHtml();
+  if (force || near) el.scrollTop = el.scrollHeight;
+}
+function afterRender() { const m = document.getElementById("msgs"); if (m) m.scrollTop = m.scrollHeight; }
+async function trySend(m) {
+  m.status = "sending"; paintThread(true);
+  const { error } = await client().from("messages").insert({ id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, body: m.body, reply_to: m.reply_to });
+  if (error && error.code !== "23505") m.status = "failed";   // 23505 = already saved earlier: safe to treat as sent
+  else { chat.pending = chat.pending.filter(x => x.id !== m.id); await fetchActive(); await loadConvos(); paintList(); }
+  paintThread(true);
+}
+async function s4start(personId) {
+  const { data, error } = await client().rpc("start_direct_conversation", { other: personId });
+  if (error) { s3.note = "Couldn’t start the chat. You may not be able to message this person."; return render(); }
+  s3.view = null; await loadConvos(); chat.active = data; chat.loaded = true; chat.sel = null; chat.limit = 50; state.open = true;
+  await fetchActive(); go("chats");
+}
+async function s4act(a, id) {
+  const find = i => chat.msgs.find(m => m.id === i);
+  if (a === "open") { chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; await fetchActive(); render(); }
+  else if (a === "send") {
+    const inp = document.getElementById("mi"); if (!inp || !chat.active) return;
+    const body = inp.value.trim(); if (!body) return;
+    if (chat.editing) {
+      const { error } = await client().from("messages").update({ body, edited_at: new Date().toISOString() }).eq("id", chat.editing);
+      if (error) return alert("Couldn’t save the edit."); chat.editing = null; inp.value = ""; await fetchActive(); await loadConvos(); paintList(); return paintThread(false);
+    }
+    inp.value = "";
+    const m = { id: crypto.randomUUID(), conversation_id: chat.active, sender_id: uid(), body, reply_to: chat.replyTo, created_at: new Date().toISOString(), status: "sending" };
+    chat.replyTo = null; chat.pending.push(m); trySend(m);
+  }
+  else if (a === "retry") { const m = chat.pending.find(x => x.id === id); if (m) trySend(m); }
+  else if (a === "sel") { chat.sel = chat.sel === id ? null : id; paintThread(false); }
+  else if (a === "reply") { chat.replyTo = id; chat.editing = null; chat.sel = null; paintThread(false); document.getElementById("mi").focus(); }
+  else if (a === "edit") { const m = find(id); if (!m) return; chat.editing = id; chat.replyTo = null; chat.sel = null; paintThread(false); const i = document.getElementById("mi"); i.value = m.body; i.focus(); }
+  else if (a === "cancel") { chat.editing = chat.replyTo = null; const i = document.getElementById("mi"); if (i) i.value = ""; paintThread(false); }
+  else if (a === "copy") {
+    const m = find(id); chat.sel = null; paintThread(false); if (!m) return;
+    try { await navigator.clipboard.writeText(m.body); } catch (e) { const t = document.createElement("textarea"); t.value = m.body; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (x) {} t.remove(); }
+  }
+  else if (a === "del") {
+    if (!confirm("Delete this message for everyone?")) return;
+    const { error } = await client().from("messages").update({ body: "Deleted message", deleted_at: new Date().toISOString() }).eq("id", id);
+    if (error) return alert("Couldn’t delete the message."); chat.sel = null; await fetchActive(); await loadConvos(); paintList(); paintThread(false);
+  }
+  else if (a === "older") { chat.limit += 50; await fetchActive(); paintThread(false); }
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button")) s4act("sel", b.dataset.sel); });
+document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); });
+setInterval(async () => {
+  if (document.hidden || !state.session || location.hash !== "#chats") return;
+  await loadConvos(); await fetchActive(); paintList(); paintThread(false);
+}, 5000);
+
 theme.apply();
 render();
 if (window.supabase) subscribe();
