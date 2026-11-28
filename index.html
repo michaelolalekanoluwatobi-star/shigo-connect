@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shigo Connect</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--bg:#f5f6fa;--surface:#fff;--surface2:#eef0f6;--text:#0e1726;--muted:#5d6880;--line:#e1e5ee;--brand:#2f5bff;--brand2:#18c3a5;--on-brand:#fff;--in:#fff;--out:#2f5bff;--out-text:#fff;--shadow:0 8px 30px rgba(14,23,38,.08);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--surface:#131a2e;--surface2:#1b2440;--text:#eef1fa;--muted:#9aa5c3;--line:#242e4d;--brand:#6b8aff;--brand2:#2fd9b8;--on-brand:#0b1020;--in:#1b2440;--out:#4a6bff;--out-text:#fff;--shadow:0 8px 30px rgba(0,0,0,.4);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--surface:#131a2e;--surface2:#1b2440;--text:#eef1fa;--muted:#9aa5c3;--line:#242e4d;--brand:#6b8aff;--brand2:#2fd9b8;--on-brand:#0b1020;--in:#1b2440;--out:#4a6bff;--out-text:#fff;--shadow:0 8px 30px rgba(0,0,0,.4);color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{font:500 15px/1.5 "Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);transition:background .25s,color .25s;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:11px 20px;border-radius:12px;font-weight:700;transition:transform .15s,background .2s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn.p{background:var(--brand);color:var(--on-brand)}
+.btn.s{background:var(--surface2)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--muted);transition:background .2s}
+.icon-btn:hover{background:var(--surface2);color:var(--text)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:-.02em}
+.logo svg{width:34px;height:34px;stroke:none}
+.av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;flex:none;font-size:15px}
+.av.sm{width:34px;height:34px;font-size:12px}.av.lg{width:92px;height:92px;font-size:30px}
+.muted{color:var(--muted)}
+/* Landing + auth */
+.wrap{max-width:1080px;margin:0 auto;padding:20px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:6px 0}
+.hero{display:grid;gap:40px;align-items:center;padding:48px 0 32px}
+@media(min-width:860px){.hero{grid-template-columns:1.05fr .95fr;padding-top:80px}}
+h1{font-size:clamp(34px,6vw,56px);line-height:1.05;letter-spacing:-.035em;font-weight:800}
+.hero p{font-size:18px;color:var(--muted);margin:18px 0 26px;max-width:46ch}
+.cta{display:flex;flex-wrap:wrap;gap:10px}
+.mock{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:10px}
+.feat{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));padding:24px 0 8px}
+.feat div{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px}
+.feat b{display:block;margin-bottom:4px}
+.note{font-size:13px;color:var(--muted);padding:24px 0}
+.authbox{max-width:420px;margin:24px auto;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:28px;box-shadow:var(--shadow)}
+.authbox h2{font-size:26px;letter-spacing:-.02em;margin:18px 0 4px}
+label{display:block;font-size:13px;font-weight:700;margin:14px 0 6px}
+input[type=text],input[type=email],input[type=password]{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);transition:border .2s}
+input:focus{border-color:var(--brand);outline:0}
+.err{color:#e5484d;font-size:12.5px;margin-top:4px;min-height:0}
+.banner{background:var(--surface2);border-radius:12px;padding:12px 14px;font-size:13.5px;margin-top:16px;border-left:3px solid var(--brand2)}
+.row{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:14px}
+a.lnk,.lnk{color:var(--brand);font-weight:700;cursor:pointer;background:none}
+/* App shell */
+#app{height:100%;display:flex;flex-direction:column}
+.demo{background:var(--surface2);font-size:12.5px;text-align:center;padding:6px 12px;border-bottom:1px solid var(--line)}
+.shell{flex:1;min-height:0;display:flex}
+.nav{display:none;width:84px;background:var(--surface);border-right:1px solid var(--line);flex-direction:column;align-items:center;padding:16px 0;gap:6px}
+.nav .logo span{display:none}
+.nbtn{width:64px;padding:9px 0;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;color:var(--muted);transition:all .2s}
+.nbtn:hover{background:var(--surface2)}
+.nbtn.on{background:var(--surface2);color:var(--brand)}
+.sp{flex:1}
+.bottom{display:flex;background:var(--surface);border-top:1px solid var(--line);padding:4px 2px}
+.bottom .nbtn{flex:1;width:auto;font-size:10.5px;border-radius:10px}
+@media(min-width:900px){.nav{display:flex}.bottom{display:none}}
+.main{flex:1;min-width:0;display:flex}
+.list{width:100%;background:var(--surface);display:flex;flex-direction:column;min-width:0}
+@media(min-width:900px){.list{width:340px;flex:none;border-right:1px solid var(--line)}}
+.lh{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
+.lh h2{font-size:22px;letter-spacing:-.02em}
+.search{margin:6px 16px 10px}
+.search input{border-radius:14px;background:var(--surface2);border-color:transparent}
+.items{overflow:auto;flex:1;padding:0 8px 8px}
+.item{width:100%;display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;text-align:left;transition:background .15s}
+.item:hover,.item.on{background:var(--surface2)}
+.item .t{flex:1;min-width:0}
+.item .t b{display:flex;justify-content:space-between;gap:8px}
+.item .t b small{font-weight:500;color:var(--muted);font-size:12px}
+.item .t span{display:block;color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane{flex:1;min-width:0;display:none;flex-direction:column;background:var(--bg)}
+@media(min-width:900px){.pane{display:flex}}
+.main.open .list{display:none}.main.open .pane{display:flex}
+@media(min-width:900px){.main.open .list{display:flex}}
+.ph{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.ph .back{display:grid}@media(min-width:900px){.ph .back{display:none}}
+.ph .t{flex:1}.ph .t small{display:block;color:var(--muted);font-size:12px}
+.msgs{flex:1;overflow:auto;padding:18px 14px;display:flex;flex-direction:column;gap:6px}
+.day{align-self:center;font-size:12px;color:var(--muted);background:var(--surface2);padding:3px 12px;border-radius:99px;margin:6px 0}
+.b{max-width:min(78%,460px);padding:9px 13px;border-radius:18px;box-shadow:0 1px 2px rgba(14,23,38,.06);animation:pop .25s ease both}
+.b.in{align-self:flex-start;background:var(--in);border-bottom-left-radius:5px}
+.b.out{align-self:flex-end;background:var(--out);color:var(--out-text);border-bottom-right-radius:5px}
+.b small{display:block;font-size:11px;opacity:.65;margin-top:2px;text-align:right}
+.b em{display:block;font-style:normal;font-size:12px;font-weight:700;color:var(--brand2);margin-bottom:1px}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.comp{display:flex;gap:8px;padding:10px 12px;background:var(--surface);border-top:1px solid var(--line)}
+.comp input{flex:1;border-radius:14px}
+.hint{font-size:12px;color:var(--muted);text-align:center;padding:0 12px 8px;background:var(--surface)}
+.empty{margin:auto;text-align:center;padding:30px;color:var(--muted);max-width:340px}
+.empty h3{color:var(--text);margin:10px 0 4px}
+.page{flex:1;overflow:auto;padding:20px;max-width:760px;width:100%;margin:0 auto}
+.page h2{font-size:26px;letter-spacing:-.02em;margin-bottom:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+.card h3{font-size:15px;margin-bottom:8px}
+.seg{display:inline-flex;background:var(--surface2);border-radius:12px;padding:3px}
+.seg button{padding:8px 16px;border-radius:10px;font-weight:700;font-size:14px;color:var(--muted);transition:all .2s}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tg{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14.5px}
+.tg:first-of-type{border-top:0}
+.pill{font-size:11.5px;font-weight:700;background:var(--surface2);color:var(--muted);padding:3px 10px;border-radius:99px;white-space:nowrap}
+ul.road{padding-left:18px;font-size:14px;color:var(--muted)}ul.road li{margin:3px 0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+/* ============================================================
+   SHIGO CONNECT — Stage 1 foundation
+   Sections (port each to its own module when moving to Vite/React/TS):
+   1. config   2. services (stubs for later stages)   3. demo data
+   4. theme    5. icons/helpers   6. views   7. router
+   ============================================================ */
+
+/* 1. CONFIG — Stage 2: load from environment variables (import.meta.env). Never ship service-role keys. */
+const config = { supabaseUrl: "https://mznjcnclnexfvdsmzrnj.supabase.co", supabaseAnonKey: "sb_publishable_XXYseJn-00gYUkUCuyKtig_xkZJKmsc" }; // public values only. Never put a secret key here.
+
+/* 2. SERVICES — every function is an honest stub. Nothing here pretends to work. */
+const notReady = (stage, what) => ({ ok: false, error: `${what} is not connected yet. It arrives in ${stage}.` });
+const REM = "shigo-remember";
+let sb = null, sub = null;
+function client() {
+  if (!sb) {
+    let rem = true; try { rem = localStorage.getItem(REM) !== "0"; } catch (e) {}
+    sb = supabase.createClient(config.supabaseUrl, config.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: rem ? localStorage : sessionStorage } });
+  }
+  return sb;
+}
+function friendly(m) {
+  const s = String(m || "").toLowerCase();
+  if (s.includes("invalid login")) return "Email or password is incorrect.";
+  if (s.includes("not confirmed")) return "Please confirm your email first. Check your inbox for the verification link.";
+  if (s.includes("already registered")) return "An account with this email already exists.";
+  if (s.includes("database error")) return "That username is already taken. Try another.";
+  if (s.includes("rate limit") || s.includes("too many")) return "Too many attempts. Please wait a moment and try again.";
+  if (s.includes("password")) return "That password isn’t accepted. Use at least 8 characters.";
+  return "Something went wrong. Please try again.";
+}
+const authService = {   // Stage 2: real Supabase Auth
+  signUp: async p => {
+    const { data, error } = await client().auth.signUp({ email: p.email, password: p.password, options: { data: { full_name: p.fullName.trim(), username: p.username.trim().toLowerCase() }, emailRedirectTo: location.origin + location.pathname } });
+    if (error) return { ok: false, error: friendly(error.message) };
+    if (data.user && data.user.identities && data.user.identities.length === 0) return { ok: false, error: "An account with this email already exists." };
+    return { ok: true };
+  },
+  signIn: async (email, password, remember) => {
+    try { localStorage.setItem(REM, remember ? "1" : "0"); } catch (e) {}
+    sb = null; subscribe();
+    const { data, error } = await client().auth.signInWithPassword({ email, password });
+    return error || !data.session ? { ok: false, error: friendly(error && error.message) } : { ok: true };
+  },
+  resetPassword: async email => {
+    const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    return error ? { ok: false, error: friendly(error.message) } : { ok: true };
+  },
+  updatePassword: async pw => {
+    const { error } = await client().auth.updateUser({ password: pw });
+    return error ? { ok: false, error: friendly(error.message) } : { ok: true };
+  },
+  signOut: async () => { await client().auth.signOut(); }
+};
+const messagingService = { // Stage 4–5: Supabase tables + Realtime
+  send: async () => notReady("Stage 4", "Sending messages"),
+  subscribe: () => () => {}
+};
+const storageService = {   // Stage 6: IndexedDB cache + outbox queue
+  available: false
+};
+const pwaService = {       // Stage 6: manifest + service worker (needs real hosting files)
+  registered: false
+};
+
+/* 3. DEMO DATA — sample content only, always labelled as demo in the UI. */
+const people = [
+  { id: "d1", name: "Amara Okafor", bio: "Designer. Coffee first." },
+  { id: "d2", name: "Daniel Mwangi", bio: "Building things on weekends." },
+  { id: "d3", name: "Sofia Alvarez", bio: "Runner, reader, listener." },
+  { id: "d4", name: "Kenji Watanabe", bio: "Photography and ramen." },
+  { id: "d5", name: "Lena Fischer", bio: "Always up for a hike." },
+  { id: "d6", name: "Tunde Bello", bio: "Music, football, repeat." }
+];
+const convos = [
+  { id: "c1", with: "d1", time: "9:41", msgs: [["in","Did you see the new brand colours?","9:36"],["out","Yes! The blue is gorgeous.","9:38"],["in","Glad you like it. Sending the full set tonight.","9:41"]] },
+  { id: "c2", with: "d2", time: "Yesterday", msgs: [["out","Are we still on for Saturday?","18:02"],["in","Absolutely. I’ll bring the speakers.","18:20"]] },
+  { id: "c3", group: "g1", time: "Yesterday", msgs: [["in","Who’s booking the trail permits?","12:10","Lena"],["in","I can do it tomorrow.","12:14","Kenji"],["out","Thanks both. I’ll share the route.","12:30"]] },
+  { id: "c4", with: "d3", time: "Mon", msgs: [["in","Morning run at 6?","07:15"],["out","Count me in.","07:22"]] },
+  { id: "c5", group: "g2", time: "Sun", msgs: [["in","Dinner at Mum’s this weekend?","16:45","Tunde"],["out","Yes, I’ll bring dessert.","17:01"]] }
+];
+const groups = [
+  { id: "g1", name: "Weekend Hikers", members: 5 },
+  { id: "g2", name: "Family Circle", members: 8 }
+];
+const person = id => people.find(p => p.id === id);
+const group = id => groups.find(g => g.id === id);
+const convoTitle = c => c.group ? group(c.group).name : person(c.with).name;
+
+/* 4. THEME — saved on this device now; Stage 3 syncs it to user_settings. */
+const theme = {
+  get() { try { return localStorage.getItem("shigo-theme") || "system"; } catch (e) { return "system"; } },
+  set(v) {
+    try { localStorage.setItem("shigo-theme", v); } catch (e) {}
+    this.apply();
+  },
+  apply() {
+    const v = this.get(), r = document.documentElement;
+    v === "system" ? r.removeAttribute("data-theme") : r.setAttribute("data-theme", v);
+  },
+  isDark() {
+    const v = this.get();
+    return v === "dark" || (v === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  },
+  toggle() { this.set(this.isDark() ? "light" : "dark"); }
+};
+
+/* 5. ICONS + HELPERS */
+const paths = {
+  chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
+  users: "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6",
+  group: "M3 8l9-5 9 5-9 5-9-5ZM3 13l9 5 9-5",
+  bell: "M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9ZM10 20a2 2 0 0 0 4 0",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0",
+  gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z",
+  send: "M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z",
+  back: "M15 18l-6-6 6-6",
+  sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4",
+  moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"
+};
+const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n]}"/></svg>`;
+const logoMark = `<svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5bff"/><stop offset="1" stop-color="#18c3a5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#lg)"/><path d="M12 14.5c0-1.4 1.1-2.5 2.5-2.5H22c1.4 0 2.5 1.1 2.5 2.5v4c0 1.4-1.1 2.5-2.5 2.5h-4l-3 2.5V21c-1.7-.2-3-1.2-3-2.5Z" fill="#fff"/><path d="M27.5 17.5c1.4.3 2.5 1.4 2.5 2.8v3.7c0 1.4-1.1 2.5-2.5 2.5H26v2.3l-2.8-2.3h-3.7c-1 0-1.9-.5-2.4-1.3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/></svg>`;
+const logo = `<div class="logo">${logoMark}<span>Shigo Connect</span></div>`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const initials = n => n.split(" ").map(w => w[0]).slice(0, 2).join("");
+const hue = n => [...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+const avatar = (n, cls = "") => `<div class="av ${cls}" style="background:hsl(${hue(n)} 55% 48%)">${esc(initials(n))}</div>`;
+const themeBtn = () => `<button class="icon-btn" data-theme-toggle aria-label="Switch between light and dark mode">${ic(theme.isDark() ? "sun" : "moon")}</button>`;
+
+/* 6. VIEWS */
+const state = { session: null, profile: null, recovery: false, demo: false, convo: "c1", open: false, q: "" };
+
+function viewWelcome() {
+  const sample = (cls, t) => `<div class="b ${cls}">${t}<small>sample</small></div>`;
+  return `<div class="wrap">
+  <header class="top">${logo}<div style="display:flex;gap:8px;align-items:center">${themeBtn()}<button class="btn s" data-go="login">Log in</button></div></header>
+  <section class="hero">
+    <div>
+      <h1>Conversations that feel close, even from far away.</h1>
+      <p>Shigo Connect is a private messenger for friends, families and groups. Open to everyone, built to be calm, fast and yours.</p>
+      <div class="cta"><button class="btn p" data-go="register">Create your account</button><button class="btn s" data-demo>Preview the interface</button></div>
+    </div>
+    <div class="mock" aria-label="Sample conversation, not real messages">
+      ${sample("in","Hi! Welcome to Shigo.")}${sample("out","This looks great.")}${sample("in","Private chats, groups and more are on the way.")}
+    </div>
+  </section>
+  <section class="feat">
+    <div><b>Private by design</b><span class="muted">Your conversations are only visible to the people in them.</span></div>
+    <div><b>Works on every screen</b><span class="muted">Phone, tablet or desktop, with light and dark themes.</span></div>
+    <div><b>Open to everyone</b><span class="muted">Anyone can register. No invitations needed.</span></div>
+  </section>
+  <p class="note">Accounts are live. Messaging is not live yet, and the sample people and messages in the preview are demonstrations only.</p>
+</div>`;
+}
+
+function viewAuth(mode) {
+  const reg = mode === "register";
+  return `<div class="wrap"><header class="top">${logo}${themeBtn()}</header>
+  <form class="authbox" id="authform" novalidate data-mode="${mode}">
+    <h2>${reg ? "Create your account" : "Welcome back"}</h2>
+    <p class="muted">${reg ? "Registration is open to everyone." : "Log in with your email address."}</p>
+    ${reg ? `<label for="f-name">Full name</label><input id="f-name" type="text" autocomplete="name"><div class="err" data-e="name"></div>
+    <label for="f-user">Username</label><input id="f-user" type="text" autocomplete="username" autocapitalize="none"><div class="err" data-e="user"></div>
+    <label for="f-email">Email address</label><input id="f-email" type="email" autocomplete="email"><div class="err" data-e="email"></div>`
+    : `<label for="f-id">Email address</label><input id="f-id" type="email" autocomplete="email" autocapitalize="none"><div class="err" data-e="id"></div>`}
+    <label for="f-pw">Password</label><input id="f-pw" type="password" autocomplete="${reg ? "new-password" : "current-password"}"><div class="err" data-e="pw"></div>
+    ${reg ? `<label for="f-pw2">Confirm password</label><input id="f-pw2" type="password" autocomplete="new-password"><div class="err" data-e="pw2"></div>`
+    : `<div class="row"><input type="checkbox" id="f-rem"><label for="f-rem" style="margin:0;font-weight:500">Remember me</label><span class="sp"></span><button type="button" class="lnk" data-forgot>Forgot password?</button></div>`}
+    <button class="btn p" style="width:100%;margin-top:20px" type="submit">${reg ? "Create account" : "Log in"}</button>
+    <div id="authmsg"></div>
+    <p class="row muted" style="justify-content:center">${reg ? "Already have an account?" : "New here?"} <button type="button" class="lnk" data-go="${reg ? "login" : "register"}">${reg ? "Log in" : "Create an account"}</button></p>
+    <p class="row" style="justify-content:center"><button type="button" class="lnk" data-go="welcome">Back to home</button></p>
+  </form></div>`;
+}
+
+const tabs = [["chats","chat","Chats"],["contacts","users","Contacts"],["groups","group","Groups"],["alerts","bell","Alerts"],["profile","user","Profile"],["prefs","gear","Settings"]];
+const navHtml = (cls, cur) => tabs.map(([r, i, l]) => `<button class="nbtn ${cur === r ? "on" : ""}" data-go="${r}" ${cur === r ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span></button>`).join("");
+
+function chatList() {
+  const q = state.q.toLowerCase();
+  const rows = convos.filter(c => convoTitle(c).toLowerCase().includes(q)).map(c => {
+    const last = c.msgs[c.msgs.length - 1], t = convoTitle(c);
+    return `<button class="item ${state.convo === c.id ? "on" : ""}" data-open="${c.id}">${avatar(t)}<div class="t"><b>${esc(t)}<small>${c.time}</small></b><span>${esc(last[1])}</span></div></button>`;
+  }).join("");
+  return rows || `<div class="empty"><h3>No matches</h3>Try a different name.</div>`;
+}
+
+function thread() {
+  const c = convos.find(x => x.id === state.convo);
+  if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat from the list to read it.</div>`;
+  const t = convoTitle(c);
+  const sub = c.group ? `${group(c.group).members} members · demo group` : "Demo contact";
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(t, "sm")}<div class="t"><b>${esc(t)}</b><small>${sub}</small></div></div>
+  <div class="msgs"><div class="day">Sample conversation</div>${c.msgs.map(m => `<div class="b ${m[0]}">${m[3] ? `<em>${esc(m[3])}</em>` : ""}${esc(m[1])}<small>${m[2]}</small></div>`).join("")}</div>
+  <div class="comp"><input type="text" disabled placeholder="Sending turns on in Stage 4" aria-label="Message (disabled in Stage 1)"><button class="btn p" disabled aria-label="Send">${ic("send")}</button></div>
+  <div class="hint">Demo messages only. Nothing can be sent or delivered in Stage 1.</div>`;
+}
+
+const bar = (title, extra = "") => `<div class="lh"><h2>${title}</h2><div>${extra}</div></div>`;
+
+function viewSection(r) {
+  if (state.session) return liveSection(r);
+  if (r === "chats") return `<div class="main ${state.open ? "open" : ""}"><div class="list">${bar("Chats", themeBtn())}<div class="search"><input type="text" id="q" placeholder="Search conversations" value="${esc(state.q)}" aria-label="Search conversations"></div><div class="items" id="items">${chatList()}</div></div><div class="pane" id="pane">${thread()}</div></div>`;
+  if (r === "contacts") return `<div class="page">${bar("Contacts", themeBtn())}<p class="muted" style="margin:0 0 14px">Sample people for preview. Searching real users arrives in Stage 3.</p>${people.map(p => `<button class="item card" style="margin-bottom:8px" data-chatwith="${p.id}">${avatar(p.name)}<div class="t"><b>${esc(p.name)}</b><span>${esc(p.bio)}</span></div><span class="pill">Demo</span></button>`).join("")}</div>`;
+  if (r === "groups") return `<div class="page">${bar("Groups", themeBtn())}<p class="muted" style="margin:0 0 14px">Sample groups for preview. Creating groups arrives in Stage 7.</p>${groups.map(g => `<button class="item card" style="margin-bottom:8px" data-chatgroup="${g.id}">${avatar(g.name)}<div class="t"><b>${esc(g.name)}</b><span>${g.members} members</span></div><span class="pill">Demo</span></button>`).join("")}<button class="btn s" disabled>New group · Stage 7</button></div>`;
+  if (r === "alerts") return `<div class="page">${bar("Notifications", themeBtn())}<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>Message, group and account alerts will show up here once notifications are connected in Stage 9.</div></div>`;
+  if (r === "profile") return `<div class="page">${bar("Profile", themeBtn())}<div class="card" style="text-align:center">${avatar("Guest Preview", "lg")}<h3 style="margin-top:12px;font-size:20px">Guest preview</h3><p class="muted">You’re not signed in. Create an account to get your own profile, username and photo.</p><div class="cta" style="justify-content:center;margin-top:14px"><button class="btn p" data-go="register">Create account</button><button class="btn s" data-go="login">Log in</button></div></div><div class="card"><h3>Profile details</h3><p class="muted">Name, username, bio, photo and privacy controls arrive in Stage 3.</p></div></div>`;
+  if (r === "prefs") {
+    const cur = theme.get(), seg = [["light","Light"],["dark","Dark"],["system","System"]].map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-theme-set="${v}">${l}</button>`).join("");
+    const row = (l, s) => `<div class="tg"><span>${l}</span><span class="pill">${s}</span></div>`;
+    return `<div class="page">${bar("Settings")}
+    <div class="card"><h3>Appearance</h3><p class="muted" style="margin-bottom:10px">Saved on this device.</p><div class="seg" role="group" aria-label="Theme">${seg}</div></div>
+    <div class="card"><h3>Coming next</h3>${row("Account and security", "Stage 2")}${row("Privacy and blocked users", "Stage 3")}${row("Notifications", "Stage 9")}${row("Offline storage and install as app", "Stage 6")}</div>
+    <div class="card"><h3>Build status</h3><ul class="road"><li>Sign in, messaging and storage are not connected.</li><li>Supabase configured: ${config.supabaseUrl ? "yes" : "no"}</li><li>Offline storage ready: ${storageService.available ? "yes" : "no"}</li><li>Installable app (PWA) ready: ${pwaService.registered ? "yes" : "no"}</li></ul></div>
+    <button class="btn s" data-exit>Exit preview</button></div>`;
+  }
+  return "";
+}
+
+function viewApp(r) {
+  return `<div id="app">${state.session ? "" : '<div class="demo">Demo preview: sample people and messages, not real. Accounts and sending are not live yet.</div>'}
+  <div class="shell"><nav class="nav" aria-label="Main">${logoMark}<div style="height:12px"></div>${navHtml("", r)}</nav>
+  <div class="main-wrap" style="flex:1;min-width:0;display:flex;flex-direction:column">${viewSection(r)}<nav class="bottom" aria-label="Main">${navHtml("", r)}</nav></div></div></div>`;
+}
+
+/* 7. ROUTER — hash routes: welcome, login, register, chats, contacts, groups, alerts, profile, prefs */
+const appRoutes = tabs.map(t => t[0]);
+function render() {
+  let r = location.hash.slice(1) || "welcome";
+  if (state.session && !appRoutes.includes(r)) r = "chats";
+  if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
+  const root = document.getElementById("root");
+  root.innerHTML = state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
+  if (appRoutes.includes(r)) { const m = root.querySelector(".main"); if (m) m.parentElement.style.minHeight = "0"; }
+  window.scrollTo(0, 0);
+}
+const go = r => { location.hash === "#" + r ? render() : (location.hash = r); };
+window.addEventListener("hashchange", render);
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  const d = t.dataset;
+  if (d.go) go(d.go);
+  else if ("demo" in d) { state.demo = true; state.open = false; go("chats"); }
+  else if ("exit" in d) { state.demo = false; go("welcome"); }
+  else if ("themeToggle" in d) { theme.toggle(); render(); }
+  else if (d.themeSet) { theme.set(d.themeSet); render(); }
+  else if (d.open) { state.convo = d.open; state.open = true; render(); }
+  else if ("back" in d) { state.open = false; render(); }
+  else if (d.chatwith) { const c = convos.find(x => x.with === d.chatwith); state.convo = c ? c.id : null; state.open = true; go("chats"); }
+  else if (d.chatgroup) { const c = convos.find(x => x.group === d.chatgroup); state.convo = c ? c.id : null; state.open = true; go("chats"); }
+  else if ("forgot" in d) doForgot();
+  else if ("signout" in d) { authService.signOut(); }
+});
+document.addEventListener("input", e => {
+  if (e.target.id === "q") { state.q = e.target.value; document.getElementById("items").innerHTML = chatList(); }
+});
+function showMsg(t) { const m = document.getElementById("authmsg"); if (m) m.innerHTML = `<div class="banner" role="status">${t}</div>`; }
+document.addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target; if (f.id === "recform") return doRecover(f); if (f.id !== "authform") return;
+  const reg = f.dataset.mode === "register", v = id => (f.querySelector("#" + id) || {}).value || "", errs = {};
+  if (reg) {
+    if (v("f-name").trim().length < 2) errs.name = "Enter your full name.";
+    if (!/^[a-z0-9_]{3,20}$/i.test(v("f-user"))) errs.user = "Use 3 to 20 letters, numbers or underscores.";
+    if (!/^\S+@\S+\.\S+$/.test(v("f-email"))) errs.email = "Enter a valid email address.";
+    if (v("f-pw").length < 8) errs.pw = "Use at least 8 characters.";
+    if (v("f-pw2") !== v("f-pw")) errs.pw2 = "Passwords don’t match.";
+  } else {
+    if (!/^\S+@\S+\.\S+$/.test(v("f-id").trim())) errs.id = "Enter your email address.";
+    if (!v("f-pw")) errs.pw = "Enter your password.";
+  }
+  f.querySelectorAll("[data-e]").forEach(el => el.textContent = errs[el.dataset.e] || "");
+  if (Object.keys(errs).length) return;
+  const btn = f.querySelector("button[type=submit]"); btn.disabled = true; showMsg("Please wait…");
+  const res = reg
+    ? await authService.signUp({ fullName: v("f-name"), username: v("f-user"), email: v("f-email").trim(), password: v("f-pw") })
+    : await authService.signIn(v("f-id").trim(), v("f-pw"), !!(f.querySelector("#f-rem") || {}).checked);
+  btn.disabled = false;
+  if (!res.ok) return showMsg(esc(res.error));
+  if (reg) showMsg("Account created. We sent a verification link to your email. Open it, then log in.");
+  else showMsg("Signed in.");
+});
+
+async function loadProfile() {
+  if (!state.session) return;
+  const { data } = await client().from("profiles").select("full_name,username,bio,created_at").eq("id", state.session.user.id).maybeSingle();
+  state.profile = data;
+}
+function handleAuth(ev, s) {
+  const prev = state.session && state.session.user.id;
+  state.session = s;
+  if (ev === "PASSWORD_RECOVERY") state.recovery = true;
+  if (!s) state.profile = null;
+  if (["SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && s.user.id !== prev)) {
+    if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
+    render();
+    if (s) setTimeout(async () => { await loadProfile(); render(); }, 0);
+  }
+}
+function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
+async function doForgot() {
+  const el = document.getElementById("f-id"), email = el ? el.value.trim() : "";
+  if (!/^\S+@\S+\.\S+$/.test(email)) return showMsg("Type your email address in the box above first, then tap Forgot password again.");
+  await authService.resetPassword(email);
+  showMsg("If an account exists for that email, a password reset link is on its way.");
+}
+function viewRecover() {
+  return `<div class="wrap"><header class="top">${logo}${themeBtn()}</header><form class="authbox" id="recform" novalidate>
+  <h2>Set a new password</h2><p class="muted">Choose a new password for your account.</p>
+  <label for="r1">New password</label><input id="r1" type="password" autocomplete="new-password">
+  <label for="r2">Confirm password</label><input id="r2" type="password" autocomplete="new-password">
+  <button class="btn p" style="width:100%;margin-top:20px" type="submit">Save password</button><div id="authmsg"></div></form></div>`;
+}
+async function doRecover(f) {
+  const a = f.querySelector("#r1").value, b = f.querySelector("#r2").value;
+  if (a.length < 8) return showMsg("Use at least 8 characters.");
+  if (a !== b) return showMsg("Passwords don’t match.");
+  const res = await authService.updatePassword(a);
+  if (!res.ok) return showMsg(esc(res.error));
+  state.recovery = false; location.hash = "chats"; render();
+}
+function liveSection(r) {
+  const p = state.profile || {}, u = state.session.user, name = p.full_name || "Your account";
+  const soon = (t, h, s) => `<div class="page">${bar(t, themeBtn())}<div class="card empty" style="margin:0 auto"><h3>${h}</h3>${s}</div></div>`;
+  if (r === "chats") return soon("Chats", "No conversations yet", "Finding people arrives in Stage 3 and real messaging in Stage 4. Nothing here is a placeholder message.");
+  if (r === "contacts") return soon("Contacts", "No contacts yet", "Searching for people by name or username arrives in Stage 3.");
+  if (r === "groups") return soon("Groups", "No groups yet", "Group chats arrive in Stage 7.");
+  if (r === "alerts") return soon("Notifications", "You’re all caught up", "Notifications arrive in Stage 9.");
+  if (r === "profile") return `<div class="page">${bar("Profile", themeBtn())}<div class="card" style="text-align:center">${avatar(name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p></div>
+  <div class="card"><h3>Account</h3><div class="tg"><span>Email</span><span class="muted">${esc(u.email)}</span></div><div class="tg"><span>Email verified</span><span class="pill">${u.email_confirmed_at ? "Yes" : "No"}</span></div><div class="tg"><span>Joined</span><span class="muted">${p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</span></div></div>
+  <p class="muted">Editing your profile and photo arrives in Stage 3.</p></div>`;
+  const cur = theme.get(), seg = [["light","Light"],["dark","Dark"],["system","System"]].map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-theme-set="${v}">${l}</button>`).join("");
+  return `<div class="page">${bar("Settings")}
+  <div class="card"><h3>Appearance</h3><p class="muted" style="margin-bottom:10px">Saved on this device.</p><div class="seg" role="group" aria-label="Theme">${seg}</div></div>
+  <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
+  <div class="card"><h3>Coming next</h3><div class="tg"><span>Privacy and blocked users</span><span class="pill">Stage 3</span></div><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div><div class="tg"><span>Notifications</span><span class="pill">Stage 9</span></div></div></div>`;
+}
+theme.apply();
+render();
+if (window.supabase) subscribe();
+</script>
+</body>
+</html>
