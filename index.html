@@ -152,6 +152,13 @@ ul.road{padding-left:18px;font-size:14px;color:var(--muted)}ul.road li{margin:3p
 @keyframes sp-slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
 .founder{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin:8px 0}
 .founder b{display:block;font-size:17px}.founder span{color:var(--muted);font-size:14px}
+/* --- Chat layout, keyboard and blinking fixes --- */
+.shell,.main-wrap,.main,.pane,.list,.msgs,.items{min-height:0}
+.main{overflow:hidden}
+.msgs,.items,.page{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.b{animation:none}.b.new{animation:pop .25s ease both}
+body.appmode{position:fixed;left:0;right:0;top:var(--appTop,0px);height:var(--appH,100dvh);overflow:hidden}
+body.appmode #app{height:100%;padding-top:env(safe-area-inset-top,0px)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -396,7 +403,7 @@ function render() {
   const root = document.getElementById("root");
   root.innerHTML = state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
   if (appRoutes.includes(r)) { const m = root.querySelector(".main"); if (m) m.parentElement.style.minHeight = "0"; }
-  window.scrollTo(0, 0); afterRender();
+  window.scrollTo(0, 0); document.body.classList.toggle("appmode", appRoutes.includes(r) && !state.recovery); fitViewport(); afterRender();
 }
 const go = r => { location.hash === "#" + r ? render() : (location.hash = r); };
 window.addEventListener("hashchange", render);
@@ -458,7 +465,8 @@ function handleAuth(ev, s) {
   state.session = s;
   if (ev === "PASSWORD_RECOVERY") state.recovery = true;
   if (!s) { state.profile = null; chat.convos = []; chat.msgs = []; chat.active = null; chat.loaded = false; chat.pending = []; stopRealtime(); }
-  if (["SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && s.user.id !== prev)) {
+  const same = !!s && prev === s.user.id && ev !== "INITIAL_SESSION";
+  if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
     if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
@@ -595,7 +603,7 @@ function liveSection(r) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
 /* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
-const chat = { react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
+const chat = { shown: new Set(), shownFor: null, react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
 const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path";
 const fmtT = d => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 async function loadConvos() {
@@ -628,16 +636,18 @@ function listHtml() {
   return rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`;
 }
 function msgsHtml(c) {
+  if (chat.shownFor !== c.id) { chat.shown = new Set(); chat.shownFor = c.id; }
   const all = [...chat.msgs, ...chat.pending.filter(p => p.conversation_id === c.id && !chat.msgs.some(x => x.id === p.id))];
   const nm = id => id === uid() ? "You" : c.other.full_name.split(" ")[0];
   let html = chat.more ? `<button class="btn s" style="align-self:center" data-s4="older">Load older messages</button>` : "", day = "";
   if (!all.length) html += `<div class="empty"><h3>Say hello</h3>This is the start of your conversation with ${esc(c.other.full_name)}.</div>`;
   all.forEach(m => {
     const ds = new Date(m.created_at).toLocaleDateString(), own = m.sender_id === uid(), del = !!m.deleted_at;
+    const isNew = chat.shown.size > 0 && !chat.shown.has(m.id); chat.shown.add(m.id);
     if (ds !== day) { day = ds; html += `<div class="day">${ds}</div>`; }
     let q = ""; if (m.reply_to) { const o = all.find(x => x.id === m.reply_to); q = `<em>${o ? esc(nm(o.sender_id)) + ": " + esc((o.deleted_at ? "Deleted message" : o.body).slice(0, 60)) : "Earlier message"}</em>`; }
     const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? ticks(m) : "";
-    html += `<div class="b ${own ? "out" : "in"}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && m.body === "📷 Photo" ? "" : esc(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
+    html += `<div class="b ${own ? "out" : "in"}${isNew ? " new" : ""}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && m.body === "📷 Photo" ? "" : esc(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
     const rs = chat.react[m.id];
     if (rs && rs.length && !del) { const gc = {}; rs.forEach(r => { gc[r.emoji] = (gc[r.emoji] || 0) + 1; }); html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:4px;flex-wrap:wrap;margin-top:-2px">${Object.entries(gc).map(([e, n]) => `<button class="pill" style="${rs.some(r => r.emoji === e && r.user_id === uid()) ? "background:var(--brand);color:var(--on-brand)" : ""}" data-s4="rx" data-id="${m.id}|${e}">${e} ${n}</button>`).join("")}</div>`; }
     if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap">${["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => `<button class="btn s" style="padding:5px 10px" data-s4="rx" data-id="${m.id}|${e}" aria-label="React ${e}">${e}</button>`).join("")}<button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button><button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : ""}</div>`;
@@ -658,16 +668,32 @@ function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
   return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", themeBtn())}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
 }
-function paintList() { const el = document.getElementById("items"); if (el) el.innerHTML = listHtml(); paintBadge(); }
+function paintList() { const el = document.getElementById("items"); if (el) { const hh = listHtml(); if (el._h !== hh) { el.innerHTML = hh; el._h = hh; } } paintBadge(); }
 function paintThread(force) {
   const el = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
   if (!el || !c) { if (!el && chat.active && document.getElementById("pane") && c) document.getElementById("pane").innerHTML = paneHtml(); return; }
   const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
-  el.innerHTML = msgsHtml(c); document.getElementById("rbar").innerHTML = rbarHtml();
-  if (force || near) el.scrollTop = el.scrollHeight;
-  hydrateMedia();
+  const hh = msgsHtml(c), rb = rbarHtml();   // only touch the screen when something actually changed (no blinking)
+  if (el._h !== hh) { el.innerHTML = hh; el._h = hh; if (force || near) el.scrollTop = el.scrollHeight; hydrateMedia(); }
+  const rbEl = document.getElementById("rbar"); if (rbEl && rbEl._h !== rb) { rbEl.innerHTML = rb; rbEl._h = rb; }
 }
-function afterRender() { const m = document.getElementById("msgs"); if (m) { m.scrollTop = m.scrollHeight; markSeen(); hydrateMedia(); } }
+function afterRender() {   // a chat always opens at the newest message
+  const m = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
+  if (!m) return;
+  const down = () => { m.scrollTop = m.scrollHeight; };
+  down(); requestAnimationFrame(down); setTimeout(down, 250);
+  if (c) m._h = msgsHtml(c);
+  markSeen(); hydrateMedia();
+}
+function fitViewport() {   // keeps the message box above the keyboard
+  const v = window.visualViewport, st = document.documentElement.style;
+  st.setProperty("--appH", (v ? v.height : innerHeight) + "px"); st.setProperty("--appTop", (v ? v.offsetTop : 0) + "px");
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener("resize", () => { fitViewport(); const m = document.getElementById("msgs"); if (m && document.body.classList.contains("kbd")) m.scrollTop = m.scrollHeight; });
+  visualViewport.addEventListener("scroll", fitViewport);
+}
+addEventListener("resize", fitViewport);
 async function trySend(m) {
   m.status = "sending"; paintThread(true);
   let error = null;
