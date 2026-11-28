@@ -475,7 +475,7 @@ async function s3act(a, id) {
     s3.q = document.getElementById("cs").value;
     const q = s3.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
     if (q.length < 2) { s3.results = []; s3.note = "Type at least 2 letters or numbers."; }
-    else { const { data, error } = await c.from("profiles").select(cols).or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).neq("id", me).limit(20); s3.results = error ? [] : data; if (error) s3.note = "Search failed. Try again."; }
+    else { const { data, error } = await c.from("profiles").select(cols).or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).neq("id", me).limit(20); s3.results = error ? [] : data; if (error) s3.note = "Search failed: " + error.message + " (" + error.code + ")"; }
   }
   else if (a === "view") s3.view = (s3.results || []).concat(s3.contacts, s3.blocked).find(p => p.id === id) || null;
   else if (a === "back") s3.view = null;
@@ -495,7 +495,7 @@ async function s3act(a, id) {
     else if (!/^[a-z0-9_]{3,20}$/.test(un)) s3.note = "Username: 3 to 20 letters, numbers or underscores.";
     else {
       const { error } = await c.from("profiles").update({ full_name: name, username: un, bio }).eq("id", me);
-      if (error) s3.note = error.code === "23505" ? "That username is taken." : "Couldn’t save. Check your details.";
+      if (error) s3.note = error.code === "23505" ? "That username is taken." : "Couldn’t save: " + error.message + " (" + error.code + ")";
       else { await loadProfile(); s3.editing = false; s3.draft = null; s3.note = "Profile saved."; }
     }
   }
