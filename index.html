@@ -368,6 +368,7 @@ document.addEventListener("click", e => {
   else if ("back" in d) { state.open = false; render(); }
   else if (d.chatwith) { const c = convos.find(x => x.with === d.chatwith); state.convo = c ? c.id : null; state.open = true; go("chats"); }
   else if (d.chatgroup) { const c = convos.find(x => x.group === d.chatgroup); state.convo = c ? c.id : null; state.open = true; go("chats"); }
+  else if (d.s3) s3act(d.s3, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { authService.signOut(); }
 });
@@ -414,7 +415,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && s.user.id !== prev)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); render(); }, 0);
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); }, 0);
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -439,7 +440,7 @@ async function doRecover(f) {
   if (!res.ok) return showMsg(esc(res.error));
   state.recovery = false; location.hash = "chats"; render();
 }
-function liveSection(r) {
+function liveBase(r) {
   const p = state.profile || {}, u = state.session.user, name = p.full_name || "Your account";
   const soon = (t, h, s) => `<div class="page">${bar(t, themeBtn())}<div class="card empty" style="margin:0 auto"><h3>${h}</h3>${s}</div></div>`;
   if (r === "chats") return soon("Chats", "No conversations yet", "Finding people arrives in Stage 3 and real messaging in Stage 4. Nothing here is a placeholder message.");
@@ -455,6 +456,94 @@ function liveSection(r) {
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
   <div class="card"><h3>Coming next</h3><div class="tg"><span>Privacy and blocked users</span><span class="pill">Stage 3</span></div><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div><div class="tg"><span>Notifications</span><span class="pill">Stage 9</span></div></div></div>`;
 }
+const s3 = { q: "", results: null, contacts: [], blocked: [], settings: null, view: null, editing: false, note: "", draft: null };
+const uid = () => state.session.user.id;
+const cols = "id,full_name,username,bio,created_at";
+async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
+async function loadS3() {
+  const c = client(), me = uid();
+  const [a, b, s] = await Promise.all([c.from("contacts").select("contact_id").eq("owner_id", me), c.from("blocked_users").select("blocked_id").eq("blocker_id", me), c.from("user_settings").select("show_online,show_last_seen").eq("user_id", me).maybeSingle()]);
+  s3.contacts = await peopleByIds((a.data || []).map(x => x.contact_id));
+  s3.blocked = await peopleByIds((b.data || []).map(x => x.blocked_id));
+  s3.settings = s.data;
+}
+const isC = id => s3.contacts.some(p => p.id === id), isB = id => s3.blocked.some(p => p.id === id);
+async function s3act(a, id) {
+  const c = client(), me = uid(); s3.note = "";
+  if (a === "search") {
+    s3.q = document.getElementById("cs").value;
+    const q = s3.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
+    if (q.length < 2) { s3.results = []; s3.note = "Type at least 2 letters or numbers."; }
+    else { const { data, error } = await c.from("profiles").select(cols).or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).neq("id", me).limit(20); s3.results = error ? [] : data; if (error) s3.note = "Search failed. Try again."; }
+  }
+  else if (a === "view") s3.view = (s3.results || []).concat(s3.contacts, s3.blocked).find(p => p.id === id) || null;
+  else if (a === "back") s3.view = null;
+  else if (a === "add") { const { error } = await c.from("contacts").insert({ owner_id: me, contact_id: id }); if (error) s3.note = "Couldn’t add contact."; else await loadS3(); }
+  else if (a === "rem") { await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
+  else if (a === "blk") { if (!confirm("Block this person?")) return; await c.from("blocked_users").insert({ blocker_id: me, blocked_id: id }); await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
+  else if (a === "unblk") { await c.from("blocked_users").delete().eq("blocker_id", me).eq("blocked_id", id); await loadS3(); }
+  else if (a === "rep") { const r = prompt("Why are you reporting this account?"); if (!r || r.trim().length < 3) return; const { error } = await c.from("reports").insert({ reporter_id: me, reported_user_id: id, reason: r.trim().slice(0, 1000) }); s3.note = error ? "Couldn’t send the report." : "Report sent. Thank you."; }
+  else if (a === "pedit") { s3.editing = true; s3.draft = null; }
+  else if (a === "pcancel") s3.editing = false;
+  else if (a === "psave") {
+    const g = i => document.getElementById(i).value.trim();
+    const name = g("pe-name"), un = g("pe-user").toLowerCase(), bio = g("pe-bio").slice(0, 160);
+    s3.draft = { name, un, bio };
+    if (name.length < 2) s3.note = "Enter your full name.";
+    else if (!/^[a-z0-9_]{3,20}$/.test(un)) s3.note = "Username: 3 to 20 letters, numbers or underscores.";
+    else {
+      const { error } = await c.from("profiles").update({ full_name: name, username: un, bio }).eq("id", me);
+      if (error) s3.note = error.code === "23505" ? "That username is taken." : "Couldn’t save. Check your details.";
+      else { await loadProfile(); s3.editing = false; s3.draft = null; s3.note = "Profile saved."; }
+    }
+  }
+  else if (a === "priv") {
+    const cur = s3.settings || { show_online: true, show_last_seen: true }, v = !cur[id];
+    const { error } = await c.from("user_settings").update({ [id]: v }).eq("user_id", me);
+    if (error) s3.note = "Couldn’t save that setting."; else s3.settings = { ...cur, [id]: v };
+  }
+  render();
+}
+const noteHtml = () => s3.note ? `<div class="banner" style="margin:0 0 14px" role="status">${esc(s3.note)}</div>` : "";
+const personRow = (p, tag) => `<button class="item card" style="margin-bottom:8px" data-s3="view" data-id="${p.id}">${avatar(p.full_name)}<div class="t"><b>${esc(p.full_name)}</b><span>@${esc(p.username)}</span></div>${tag ? `<span class="pill">${tag}</span>` : ""}</button>`;
+function viewPerson(p) {
+  const c = isC(p.id), b = isB(p.id);
+  return `<div class="page"><button class="btn s" data-s3="back" style="margin-bottom:14px">${ic("back")} Back</button>
+  <div class="card" style="text-align:center">${avatar(p.full_name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
+  <div class="cta">${b ? "" : c ? `<button class="btn s" data-s3="rem" data-id="${p.id}">Remove contact</button>` : `<button class="btn p" data-s3="add" data-id="${p.id}">Add contact</button>`}<button class="btn s" disabled>Message · Stage 4</button>${b ? `<button class="btn s" data-s3="unblk" data-id="${p.id}">Unblock</button>` : `<button class="btn s" data-s3="blk" data-id="${p.id}">Block</button>`}<button class="btn s" data-s3="rep" data-id="${p.id}">Report</button></div></div>`;
+}
+function viewContacts() {
+  if (s3.view) return viewPerson(s3.view);
+  const res = s3.results === null ? "" : `<h3 style="margin-bottom:8px">Results</h3>` + (s3.results.length ? s3.results.map(p => personRow(p, isC(p.id) ? "Contact" : isB(p.id) ? "Blocked" : "")).join("") : `<p class="muted">No people found.</p>`);
+  return `<div class="page">${bar("Contacts", themeBtn())}
+  <div style="display:flex;gap:8px;margin-bottom:14px"><input type="text" id="cs" style="flex:1;min-width:0" placeholder="Search by name or username" value="${esc(s3.q)}" aria-label="Search people"><button class="btn p" data-s3="search">Search</button></div>${noteHtml()}${res}
+  <h3 style="margin:16px 0 8px">My contacts</h3>${s3.contacts.length ? s3.contacts.map(p => personRow(p)).join("") : `<p class="muted">No contacts yet. Search for someone above.</p>`}</div>`;
+}
+function viewMyProfile() {
+  const p = state.profile || {}, u = state.session.user, name = p.full_name || "Your account", d = s3.draft || { name: p.full_name || "", un: p.username || "", bio: p.bio || "" };
+  const form = `<div class="card"><h3>Edit profile</h3><label for="pe-name">Full name</label><input id="pe-name" type="text" maxlength="80" value="${esc(d.name)}"><label for="pe-user">Username</label><input id="pe-user" type="text" maxlength="20" autocapitalize="none" value="${esc(d.un)}"><label for="pe-bio">Short bio (160 characters max)</label><input id="pe-bio" type="text" maxlength="160" value="${esc(d.bio)}"><div class="cta" style="margin-top:16px"><button class="btn p" data-s3="psave">Save</button><button class="btn s" data-s3="pcancel">Cancel</button></div></div>`;
+  return `<div class="page">${bar("Profile", themeBtn())}${noteHtml()}<div class="card" style="text-align:center">${avatar(name, "lg")}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p>${s3.editing ? "" : `<button class="btn s" style="margin-top:14px" data-s3="pedit">Edit profile</button>`}</div>${s3.editing ? form : ""}
+  <div class="card"><h3>Account</h3><div class="tg"><span>Email</span><span class="muted">${esc(u.email)}</span></div><div class="tg"><span>Email verified</span><span class="pill">${u.email_confirmed_at ? "Yes" : "No"}</span></div><div class="tg"><span>Joined</span><span class="muted">${p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</span></div></div>
+  <p class="muted">Profile photos arrive with media storage in Stage 8.</p></div>`;
+}
+function viewPrefs() {
+  const u = state.session.user, st = s3.settings || { show_online: true, show_last_seen: true }, cur = theme.get();
+  const seg = [["light","Light"],["dark","Dark"],["system","System"]].map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-theme-set="${v}">${l}</button>`).join("");
+  const sw = (k, l) => `<div class="tg"><span>${l}</span><button class="btn s" style="padding:6px 16px" data-s3="priv" data-id="${k}" aria-pressed="${st[k]}">${st[k] ? "On" : "Off"}</button></div>`;
+  return `<div class="page">${bar("Settings")}${noteHtml()}
+  <div class="card"><h3>Appearance</h3><p class="muted" style="margin-bottom:10px">Saved on this device.</p><div class="seg" role="group" aria-label="Theme">${seg}</div></div>
+  <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">Your choices are saved now. They take effect when online status arrives in Stage 5.</p></div>
+  <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
+  <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
+  <div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div><div class="tg"><span>Notifications</span><span class="pill">Stage 9</span></div></div></div>`;
+}
+function liveSection(r) {
+  if (r === "contacts") return viewContacts();
+  if (r === "profile") return viewMyProfile();
+  if (r === "prefs") return viewPrefs();
+  return liveBase(r);
+}
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); });
 theme.apply();
 render();
 if (window.supabase) subscribe();
