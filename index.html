@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Shigo Connect</title>
+<meta name="author" content="Michael Olalekan">
+<script>try{var t=localStorage.getItem("shigo-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#0b1020"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Shigo">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
 <style>
@@ -138,10 +140,23 @@ ul.road{padding-left:18px;font-size:14px;color:var(--muted)}ul.road li{margin:3p
 #toast button{pointer-events:auto;width:100%;max-width:420px;text-align:left;padding:12px 16px;border-radius:20px;border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.03)),var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);box-shadow:var(--glass-sh);display:flex;flex-direction:column}
 #toast span{color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ndot{width:9px;height:9px;border-radius:50%;background:var(--brand);flex:none}
+/* --- Loading screen --- */
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--bg);transition:opacity .5s ease,visibility .5s ease}
+#splash.hide{opacity:0;visibility:hidden}
+.sp-logo svg{width:92px;height:92px;filter:drop-shadow(0 14px 30px rgba(47,91,255,.35));animation:sp-pop 1.6s ease-in-out infinite}
+.sp-name{font-weight:800;font-size:26px;letter-spacing:-.03em}
+.sp-bar{width:120px;height:4px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.sp-bar i{display:block;height:100%;width:40%;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--brand2));animation:sp-slide 1.1s ease-in-out infinite}
+.sp-by{position:absolute;bottom:calc(28px + env(safe-area-inset-bottom,0px));font-size:12.5px;color:var(--muted)}
+@keyframes sp-pop{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes sp-slide{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+.founder{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;margin:8px 0}
+.founder b{display:block;font-size:17px}.founder span{color:var(--muted);font-size:14px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+<div id="splash" role="status" aria-label="Loading Shigo Connect"><div class="sp-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5bff"/><stop offset="1" stop-color="#18c3a5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#sg)"/><path d="M12 14.5c0-1.4 1.1-2.5 2.5-2.5H22c1.4 0 2.5 1.1 2.5 2.5v4c0 1.4-1.1 2.5-2.5 2.5h-4l-3 2.5V21c-1.7-.2-3-1.2-3-2.5Z" fill="#fff"/><path d="M27.5 17.5c1.4.3 2.5 1.4 2.5 2.8v3.7c0 1.4-1.1 2.5-2.5 2.5H26v2.3l-2.8-2.3h-3.7c-1 0-1.9-.5-2.4-1.3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/></svg></div><div class="sp-name">Shigo Connect</div><div class="sp-bar"><i></i></div><div class="sp-by">Founded by Michael Olalekan</div></div>
 <div id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -296,6 +311,7 @@ function viewWelcome() {
     <div><b>Works on every screen</b><span class="muted">Phone, tablet or desktop, with light and dark themes.</span></div>
     <div><b>Open to everyone</b><span class="muted">Anyone can register. No invitations needed.</span></div>
   </section>
+  <section class="founder" aria-label="Founder"><div class="av lg" style="background:linear-gradient(135deg,#2f5bff,#18c3a5);width:64px;height:64px;font-size:22px">MO</div><div><b>Michael Olalekan</b><span>Founder &amp; CEO, Shigo Connect</span></div></section>
   <p class="note">Accounts are live. Private messaging is live between registered accounts. The sample people and messages in the preview are demonstrations only.</p>
 </div>`;
 }
@@ -444,7 +460,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_IN", "SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && s.user.id !== prev)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); startRealtime(); }, 0);
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -565,7 +581,7 @@ function viewPrefs() {
   <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">“Show when I’m online” is live now. “Last seen” will take effect in a later update.</p></div>
   <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
-  ${notifCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
+  ${notifCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
   if (r === "chats") return viewChats();
@@ -823,6 +839,15 @@ function onMsgEvent(p) {   // fast path: show the new message straight from the 
   }
   refreshSoon();
 }
+const aboutCard = () => `<div class="card"><h3>About Shigo Connect</h3><p class="muted">Founded by <b style="color:var(--text)">Michael Olalekan</b>, Founder &amp; CEO.</p></div>`;
+const splashStart = Date.now();
+let splashDone = false;
+function hideSplash() {
+  if (splashDone) return; splashDone = true;
+  const el = document.getElementById("splash"); if (!el) return;
+  setTimeout(() => { el.classList.add("hide"); setTimeout(() => el.remove(), 700); }, Math.max(0, 900 - (Date.now() - splashStart)));
+}
+setTimeout(hideSplash, 4000);   // never get stuck on the loading screen
 function notifCard() {
   const sup = "Notification" in window, perm = sup ? Notification.permission : "unsupported", on = perm === "granted" && !!(s3.settings && s3.settings.notifications_enabled);
   let msg, btn = "";
@@ -837,7 +862,7 @@ document.addEventListener("focusout", () => setTimeout(() => { if (!document.act
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 theme.apply();
 render();
-if (window.supabase) subscribe();
+if (window.supabase) subscribe(); else hideSplash();
 </script>
 </body>
 </html>
