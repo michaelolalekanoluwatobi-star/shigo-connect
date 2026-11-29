@@ -42,6 +42,7 @@
    "name": "Michael Olalekan",
    "url": "https://shigo-connect.pages.dev/founder",
    "jobTitle": "Founder and Creator of Shigo Connect",
+   "image": "https://shigo-connect.pages.dev/founder.jpg",
    "description": "Michael Olalekan is the founder and creator of Shigo Connect.",
    "worksFor": {
     "@id": "https://shigo-connect.pages.dev/#organization"
@@ -208,12 +209,13 @@ textarea{width:100%;min-height:110px;padding:12px 14px;border-radius:12px;border
 .bd{display:inline-flex;vertical-align:-3px;margin-left:4px}.bd svg{width:16px;height:16px;stroke:none}
 .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:inherit;color:inherit}
+.comp[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <noscript><main style="padding:24px;font-family:system-ui,sans-serif;max-width:640px;margin:0 auto"><h1>Shigo Connect</h1><p>Shigo Connect is a social networking and communication platform that helps people connect, communicate and build communities.</p><p><a href="founder.html">Meet the founder, Michael Olalekan</a></p><p>Please turn on JavaScript to use Shigo Connect.</p></main></noscript>
-<div id="splash" role="status" aria-label="Loading Shigo Connect"><div class="sp-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5bff"/><stop offset="1" stop-color="#18c3a5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#sg)"/><path d="M12 14.5c0-1.4 1.1-2.5 2.5-2.5H22c1.4 0 2.5 1.1 2.5 2.5v4c0 1.4-1.1 2.5-2.5 2.5h-4l-3 2.5V21c-1.7-.2-3-1.2-3-2.5Z" fill="#fff"/><path d="M27.5 17.5c1.4.3 2.5 1.4 2.5 2.8v3.7c0 1.4-1.1 2.5-2.5 2.5H26v2.3l-2.8-2.3h-3.7c-1 0-1.9-.5-2.4-1.3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/></svg></div><div class="sp-name">Shigo Connect</div><div class="sp-bar"><i></i></div><div class="sp-by">Founded by Michael Olalekan</div></div>
+<div id="splash" role="status" aria-label="Loading Shigo Connect"><div class="sp-logo"><svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f5bff"/><stop offset="1" stop-color="#18c3a5"/></linearGradient></defs><rect width="40" height="40" rx="12" fill="url(#sg)"/><path d="M12 14.5c0-1.4 1.1-2.5 2.5-2.5H22c1.4 0 2.5 1.1 2.5 2.5v4c0 1.4-1.1 2.5-2.5 2.5h-4l-3 2.5V21c-1.7-.2-3-1.2-3-2.5Z" fill="#fff"/><path d="M27.5 17.5c1.4.3 2.5 1.4 2.5 2.8v3.7c0 1.4-1.1 2.5-2.5 2.5H26v2.3l-2.8-2.3h-3.7c-1 0-1.9-.5-2.4-1.3" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".85"/></svg></div><div class="sp-name">Shigo Connect</div><div class="sp-bar"><i></i></div><div class="sp-by"><img src="founder-sm.jpg" alt="" width="28" height="28" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px">Founded by Michael Olalekan</div></div>
 <div id="root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -326,6 +328,7 @@ const theme = {
 
 /* 5. ICONS + HELPERS */
 const paths = {
+  timer: "M12 8v4l3 2M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM9 2h6",
   image: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM4 17l5-5 4 4 3-3 4 4",
   chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
   users: "M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6",
@@ -369,7 +372,7 @@ function viewWelcome() {
     <div><b>Works on every screen</b><span class="muted">Phone, tablet or desktop, with light and dark themes.</span></div>
     <div><b>Open to everyone</b><span class="muted">Anyone can register. No invitations needed.</span></div>
   </section>
-  <section class="founder" aria-label="Founder"><div class="av lg" style="background:linear-gradient(135deg,#2f5bff,#18c3a5);width:64px;height:64px;font-size:22px">MO</div><div><b>Michael Olalekan</b><span>Founder &amp; CEO, Shigo Connect</span><a class="lnk" href="founder.html" style="display:block;margin-top:4px">Meet the founder</a></div></section>
+  <section class="founder" aria-label="Founder"><img class="av lg" src="founder-sm.jpg" alt="Michael Olalekan, founder of Shigo Connect" width="64" height="64" style="width:64px;height:64px;object-fit:cover"><div><b>Michael Olalekan</b><span>Founder &amp; CEO, Shigo Connect</span><a class="lnk" href="founder.html" style="display:block;margin-top:4px">Meet the founder</a></div></section>
   <p class="note">Accounts are live. Private messaging is live between registered accounts. The sample people and messages in the preview are demonstrations only.<br><a class="lnk" href="privacy.html">Privacy Policy</a> · <a class="lnk" href="terms.html">Terms of Use</a></p>
 </div>`;
 }
@@ -448,6 +451,7 @@ function viewApp(r) {
 const appRoutes = [...tabs.map(t => t[0]), "support", "admin"];
 function render() {
   let r = location.hash.slice(1) || "welcome";
+  if (/^g-[0-9a-f-]{36}$/i.test(r) && state.session) { grp.deep = r.slice(2); history.replaceState(null, "", location.pathname + "#groups"); r = "groups"; }
   if (state.session && !appRoutes.includes(r)) r = "chats";
   if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
   const root = document.getElementById("root");
@@ -475,6 +479,7 @@ document.addEventListener("click", e => {
   else if (d.s5) s5act(d.s5, d.id);
   else if (d.s6) s6act(d.s6, d.id);
   else if (d.s7) s7act(d.s7, d.id);
+  else if (d.s8) s8act(d.s8, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -510,8 +515,8 @@ document.addEventListener("submit", async e => {
 
 async function loadProfile() {
   if (!state.session) return;
-  const { data } = await client().from("profiles").select("id,full_name,username,bio,created_at,avatar_url,badge,premium_until,account_status,suspended_until,status_reason,warnings").eq("id", state.session.user.id).maybeSingle();
-  state.profile = data;
+  const { data } = await client().from("profiles").select("id,full_name,username,bio,created_at,avatar_url,badge,premium_until").eq("id", state.session.user.id).maybeSingle();
+  const { data: acc } = await client().rpc("my_account"); state.profile = data ? { ...data, ...(acc || {}) } : data;
 }
 function handleAuth(ev, s) {
   const prev = state.session && state.session.user.id;
@@ -584,7 +589,7 @@ async function s3act(a, id) {
     else { const { data, error } = await c.from("profiles").select(cols).or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).neq("id", me).limit(20); s3.results = error ? [] : data; if (error) s3.note = "Search failed: " + error.message + " (" + error.code + ")"; }
   }
   else if (a === "view") s3.view = (s3.results || []).concat(s3.contacts, s3.blocked).find(p => p.id === id) || null;
-  else if (a === "back") s3.view = null;
+  else if (a === "back") { s3.view = null; if (s3.from) { const f = s3.from; s3.from = null; go(f); return; } }
   else if (a === "msg") return s4start(id);
   else if (a === "photo") { document.getElementById("avf").click(); return; }
   else if (a === "add") { const { error } = await c.from("contacts").insert({ owner_id: me, contact_id: id }); if (error) s3.note = "Couldn’t add contact."; else await loadS3(); }
@@ -618,7 +623,7 @@ const personRow = (p, tag) => `<button class="item card" style="margin-bottom:8p
 function viewPerson(p) {
   const c = isC(p.id), b = isB(p.id);
   return `<div class="page"><button class="btn s" data-s3="back" style="margin-bottom:14px">${ic("back")} Back</button>
-  <div class="card" style="text-align:center">${avatar(p.full_name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}${badges(p)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
+  <div class="card" style="text-align:center"><span data-zoom style="display:inline-block;cursor:zoom-in">${avatar(p.full_name, "lg", p.avatar_url)}</span><h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}${badges(p)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
   <div class="cta">${b ? "" : c ? `<button class="btn s" data-s3="rem" data-id="${p.id}">Remove contact</button>` : `<button class="btn p" data-s3="add" data-id="${p.id}">Add contact</button>`}<button class="btn p" data-s3="msg" data-id="${p.id}" ${b ? "disabled" : ""}>Message</button>${b ? `<button class="btn s" data-s3="unblk" data-id="${p.id}">Unblock</button>` : `<button class="btn s" data-s3="blk" data-id="${p.id}">Block</button>`}<button class="btn s" data-s3="rep" data-id="${p.id}">Report</button></div></div>`;
 }
 function viewContacts() {
@@ -647,6 +652,7 @@ function viewPrefs() {
   ${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
+  if (r === "groups") return viewGroups();
   if (r === "support") return viewSupport();
   if (r === "admin") return viewAdmin();
   if (r === "chats") return viewChats();
@@ -658,8 +664,8 @@ function liveSection(r) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
 /* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
-const chat = { shown: new Set(), shownFor: null, react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
-const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path";
+const chat = { people: {}, shown: new Set(), shownFor: null, react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
+const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path,expires_at";
 const fmtT = d => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 async function loadConvos() {
   const c = client(), me = uid();
@@ -669,9 +675,14 @@ async function loadConvos() {
   const { data: oth } = await c.from("conversation_members").select("conversation_id,user_id").in("conversation_id", ids).neq("user_id", me);
   const people = await peopleByIds([...new Set((oth || []).map(x => x.user_id))]);
   const { data: ms } = await c.from("messages").select(mcols).in("conversation_id", ids).order("created_at", { ascending: false }).limit(200);
+  const { data: cv } = await c.from("conversations").select("id,disappear_seconds").in("id", ids);
+  const { data: gs } = await c.from("groups").select("id,conversation_id,name,avatar_url,mode,members_visibility,status").in("conversation_id", ids);
+  const { data: gm } = await c.from("group_members").select("group_id,role,restricted").eq("user_id", me);
   chat.convos = ids.map(id => {
+    const gr = (gs || []).find(x => x.conversation_id === id);
+    if (gr) { const mm = (gm || []).find(x => x.group_id === gr.id) || {}; return { id, isGroup: true, group: gr, role: mm.role || null, restricted: !!mm.restricted, other: { id: gr.id, full_name: gr.name, username: "", avatar_url: gr.avatar_url }, last: (ms || []).find(m => m.conversation_id === id), disap: null }; }
     const o = (oth || []).find(x => x.conversation_id === id), other = people.find(p => p.id === (o && o.user_id));
-    return other ? { id, other, last: (ms || []).find(m => m.conversation_id === id) } : null;
+    return other ? { id, other, last: (ms || []).find(m => m.conversation_id === id), disap: ((cv || []).find(x => x.id === id) || {}).disappear_seconds || null } : null;
   }).filter(Boolean).sort((a, b) => new Date(b.last ? b.last.created_at : 0) - new Date(a.last ? a.last.created_at : 0));
   chat.recent = ms || []; await syncAcks();
 }
@@ -680,20 +691,20 @@ async function fetchActive() {
   const { data, error } = await client().from("messages").select(mcols).eq("conversation_id", cid).order("created_at", { ascending: false }).limit(chat.limit + 1);
   if (error || !data || cid !== chat.active) return;
   chat.more = data.length > chat.limit; chat.msgs = data.slice(0, chat.limit).reverse();
-  await fetchRcpt(); await fetchReact(); markSeen();
+  await loadSenders(); await fetchRcpt(); await fetchReact(); markSeen();
 }
 function listHtml() {
   const q = ((document.getElementById("cq") || {}).value || "").toLowerCase();
   const rows = chat.convos.filter(c => c.other.full_name.toLowerCase().includes(q)).map(c => {
     const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
-    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}<div class="t"><b><span class="nm">${esc(c.other.full_name)}${badges(c.other)}</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
+    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${c.isGroup ? avatar(c.other.full_name, "", c.other.avatar_url) : `<span data-prof="${c.other.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}</span>`}<div class="t"><b><span class="nm">${esc(c.other.full_name)}${badges(c.other)}</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
   }).join("");
   return updRow(q) + (rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`);
 }
 function msgsHtml(c) {
   if (chat.shownFor !== c.id) { chat.shown = new Set(); chat.shownFor = c.id; }
-  const all = [...chat.msgs, ...chat.pending.filter(p => p.conversation_id === c.id && !chat.msgs.some(x => x.id === p.id))];
-  const nm = id => id === uid() ? "You" : c.other.full_name.split(" ")[0];
+  const nowMs = Date.now(), all = [...chat.msgs, ...chat.pending.filter(p => p.conversation_id === c.id && !chat.msgs.some(x => x.id === p.id))].filter(m => !m.expires_at || new Date(m.expires_at) > nowMs);
+  const nm = id => id === uid() ? "You" : c.isGroup ? senderName(id) : c.other.full_name.split(" ")[0];
   let html = chat.more ? `<button class="btn s" style="align-self:center" data-s4="older">Load older messages</button>` : "", day = "";
   if (!all.length) html += `<div class="empty"><h3>Say hello</h3>This is the start of your conversation with ${esc(c.other.full_name)}.</div>`;
   all.forEach(m => {
@@ -702,10 +713,10 @@ function msgsHtml(c) {
     if (ds !== day) { day = ds; html += `<div class="day">${ds}</div>`; }
     let q = ""; if (m.reply_to) { const o = all.find(x => x.id === m.reply_to); q = `<em>${o ? esc(nm(o.sender_id)) + ": " + esc((o.deleted_at ? "Deleted message" : o.body).slice(0, 60)) : "Earlier message"}</em>`; }
     const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? ticks(m) : "";
-    html += `<div class="b ${own ? "out" : "in"}${isNew ? " new" : ""}" data-sel="${m.id}" tabindex="0" role="button">${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && m.body === "📷 Photo" ? "" : esc(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${st ? " · " + st : ""}</small></div>`;
+    html += `<div class="b ${own ? "out" : "in"}${isNew ? " new" : ""}" data-sel="${m.id}" tabindex="0" role="button">${c.isGroup && !own ? `<em data-prof="${m.sender_id}" style="cursor:pointer">${esc(senderName(m.sender_id))}</em>` : ""}${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && m.body === "📷 Photo" ? "" : linkify(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${m.expires_at && !del ? " · ⏳" : ""}${st ? " · " + st : ""}</small></div>`;
     const rs = chat.react[m.id];
     if (rs && rs.length && !del) { const gc = {}; rs.forEach(r => { gc[r.emoji] = (gc[r.emoji] || 0) + 1; }); html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:4px;flex-wrap:wrap;margin-top:-2px">${Object.entries(gc).map(([e, n]) => `<button class="pill" style="${rs.some(r => r.emoji === e && r.user_id === uid()) ? "background:var(--brand);color:var(--on-brand)" : ""}" data-s4="rx" data-id="${m.id}|${e}">${e} ${n}</button>`).join("")}</div>`; }
-    if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap">${["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => `<button class="btn s" style="padding:5px 10px" data-s4="rx" data-id="${m.id}|${e}" aria-label="React ${e}">${e}</button>`).join("")}<button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button><button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : ""}</div>`;
+    if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap">${["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => `<button class="btn s" style="padding:5px 10px" data-s4="rx" data-id="${m.id}|${e}" aria-label="React ${e}">${e}</button>`).join("")}${canPost(c) ? `<button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button>` : ""}<button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : (c.isGroup && ["owner", "admin", "moderator"].includes(c.role) ? `<button class="btn s" style="padding:5px 12px" data-s4="gdel" data-id="${m.id}">Delete</button>` : "")}</div>`;
   });
   return html;
 }
@@ -718,7 +729,7 @@ function paneHtml() {
   if (chat.active === "updates") return updPaneHtml();
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
-  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button><span ${c.isGroup ? `data-grp="${c.group.id}"` : `data-prof="${c.other.id}"`} role="link" tabindex="0" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer">${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></span>${c.isGroup ? "" : `<button class="icon-btn" data-s4="disap" aria-label="Disappearing messages">${ic("timer")}</button>`}</div><div id="dbar">${dbarHtml(c)}</div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div>${canPost(c) ? "" : `<div class="hint" style="padding:12px">${c.restricted ? "You’re restricted from posting in this group." : "Only admins can post here. You can react to posts."}</div>`}<div class="comp"${canPost(c) ? "" : " hidden"}><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
@@ -732,10 +743,12 @@ function paintThread(force) {
   const hh = msgsHtml(c), rb = rbarHtml();   // only touch the screen when something actually changed (no blinking)
   if (el._h !== hh) { el.innerHTML = hh; el._h = hh; if (force || near) el.scrollTop = el.scrollHeight; hydrateMedia(); }
   const rbEl = document.getElementById("rbar"); if (rbEl && rbEl._h !== rb) { rbEl.innerHTML = rb; rbEl._h = rb; }
+  const dbEl = document.getElementById("dbar"), dh = dbarHtml(c); if (dbEl && dbEl._h !== dh) { dbEl.innerHTML = dh; dbEl._h = dh; }
 }
 function afterRender() {   // a chat always opens at the newest message
   const m = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
   if (document.getElementById("supbody")) supRefresh();
+  if (document.getElementById("grpbody")) { if (!grp.loaded) { grp.loaded = true; loadGroups().then(paintGrp); } if (grp.deep) { const d = grp.deep; grp.deep = null; s8act("view", d); } }
   if (document.getElementById("admstats")) loadStats();
   if (!m) return;
   const down = () => { m.scrollTop = m.scrollHeight; };
@@ -789,6 +802,7 @@ async function s4act(a, id) {
   else if (a === "copy") {
     const m = find(id); chat.sel = null; paintThread(false); if (!m) return;
     try { await navigator.clipboard.writeText(m.body); } catch (e) { const t = document.createElement("textarea"); t.value = m.body; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (x) {} t.remove(); }
+    flash("Message copied", "Copied to your clipboard.");
   }
   else if (a === "del") {
     if (!confirm("Delete this message for everyone?")) return;
@@ -828,6 +842,32 @@ async function s4act(a, id) {
       await removePush(); await authService.signOut(); location.hash = "welcome"; setTimeout(() => flash("Account deleted", "Your account has been removed."), 600);
     } catch (e) { s3.note = "The server isn’t set up yet, so the account was not deleted."; render(); }
   }
+  else if (a === "disap") {
+    const c0 = chat.convos.find(x => x.id === chat.active); if (!c0) return;
+    const pick = await choose("Disappearing messages", [["Off", 0], ["24 hours", 86400], ["7 days", 604800], ["30 days", 2592000]], "New messages in this chat will be deleted automatically after the time you choose. Messages that were already copied or saved elsewhere can’t be recalled.");
+    if (pick === null) return;
+    const { error } = await client().rpc("set_disappearing", { p_cid: c0.id, p_seconds: pick || null });
+    if (error) return flash("Couldn’t change it", error.message);
+    c0.disap = pick || null; paintThread(false);
+    flash(pick ? "Disappearing messages on" : "Disappearing messages off", pick ? "New messages disappear after " + DUR[pick] + "." : "New messages will stay.");
+  }
+  else if (a === "ntf-clear") {
+    if (!confirm("Clear all notifications? Your chats and other content won’t be deleted.")) return;
+    const { error } = await client().from("notifications").delete().eq("user_id", uid());
+    if (error) return flash("Couldn’t clear", error.message);
+    ntf.list = []; paintBadge(); render(); flash("Notifications cleared", "Nothing else was deleted.");
+  }
+  else if (a === "ntf-del") {
+    const [k, v] = id.split(":"); let q = client().from("notifications").delete().eq("user_id", uid());
+    q = k === "n" ? q.eq("id", v) : q.filter("payload->>" + (k === "c" ? "conversation_id" : "ticket_id"), "eq", v);
+    const { error } = await q; if (error) return flash("Couldn’t remove", error.message);
+    await loadNtf(); render();
+  }
+  else if (a === "gdel") {
+    if (!confirm("Delete this post for everyone?")) return;
+    const { error } = await client().rpc("group_delete_message", { p_mid: id }); if (error) return flash("Couldn’t delete", error.message);
+    chat.sel = null; await fetchActive(); paintThread(false);
+  }
   else if (a === "older") { chat.limit += 50; await fetchActive(); paintThread(false); }
   else if (a === "ntf") { await loadConvos(); chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; chat.loaded = true; joinTyping(id); await fetchActive(); go("chats"); }
   else if (a === "ntf-all") { await client().from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", uid()).is("read_at", null); await loadNtf(); render(); }
@@ -840,7 +880,7 @@ async function s4act(a, id) {
     render();
   }
 }
-document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button") && !e.target.closest(".pic")) s4act("sel", b.dataset.sel); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button") && !e.target.closest(".pic") && !e.target.closest("a")) s4act("sel", b.dataset.sel); });
 document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); if (e.target.id === "mi") sendTyping(); });
 setInterval(async () => {
   if (document.hidden || !state.session || location.hash !== "#chats") return;
@@ -862,6 +902,8 @@ function startRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "support_messages" }, supRefresh)
     .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, supRefresh)
     .on("postgres_changes", { event: "*", schema: "public", table: "app_updates" }, onUpdateEvent)
+    .on("postgres_changes", { event: "*", schema: "public", table: "conversations" }, refreshSoon)
+    .on("postgres_changes", { event: "*", schema: "public", table: "group_counts" }, onCountEvent)
     .subscribe(st => { rt.status = st; });
   rt.pres = c.channel("shigo-presence", { config: { presence: { key: uid() } } });
   rt.pres.on("presence", { event: "sync" }, () => { rt.online = new Set(Object.keys(rt.pres.presenceState())); paintSub(); })
@@ -883,7 +925,7 @@ function joinTyping(cid) {
   }).subscribe();
 }
 function sendTyping() { if (!rt.typ || Date.now() - rt.lastTyp < 2000) return; rt.lastTyp = Date.now(); rt.typ.send({ type: "broadcast", event: "typing", payload: { u: uid() } }); }
-function subText(c) { return Date.now() < rt.typingUntil ? "typing…" : rt.online.has(c.other.id) ? "Online" : "@" + esc(c.other.username); }
+function subText(c) { if (c.isGroup) return Date.now() < rt.typingUntil ? "someone is typing…" : esc(gmode(c.group.mode)); return Date.now() < rt.typingUntil ? "typing…" : rt.online.has(c.other.id) ? "Online" : "@" + esc(c.other.username); }
 function paintSub() { const el = document.getElementById("psub"), c = chat.convos.find(x => x.id === chat.active); if (el && c) el.innerHTML = subText(c); }
 async function fetchRcpt() {
   const ids = chat.msgs.filter(m => m.sender_id === uid()).map(m => m.id); if (!ids.length) return;
@@ -958,7 +1000,7 @@ function onMsgEvent(p) {   // fast path: show the new message straight from the 
   const m = p.new, me = state.session ? uid() : null;
   if (p.eventType === "INSERT" && m && m.sender_id !== me) {
     const known = chat.convos.find(x => x.id === m.conversation_id);
-    if (m.conversation_id === chat.active && !chat.msgs.some(x => x.id === m.id)) { chat.msgs.push(m); paintThread(false); }
+    if (m.conversation_id === chat.active && !chat.msgs.some(x => x.id === m.id)) { chat.msgs.push(m); paintThread(false); loadSenders().then(() => paintThread(false)); }
     if (known) { known.last = m; chat.recent.unshift(m); chat.convos.sort((a, b) => new Date(b.last ? b.last.created_at : 0) - new Date(a.last ? a.last.created_at : 0)); }
     paintList(); onIncoming(m);
     syncAcks().then(() => paintList()); markSeen();
@@ -1048,7 +1090,7 @@ document.addEventListener("change", e => {
   if (e.target.id === "avf") e.target.value = "";
 });
 document.addEventListener("click", e => {
-  const i = e.target.closest(".pic"); if (!i || !i.src) return;
+  const i = e.target.closest(".pic, [data-zoom] img"); if (!i || !i.src) return;
   const o = document.createElement("div");
   o.style.cssText = "position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:16px";
   o.innerHTML = `<img src="${esc(i.src)}" alt="Photo" style="max-width:100%;max-height:100%;border-radius:8px">`; o.onclick = () => o.remove(); document.body.appendChild(o);
@@ -1071,7 +1113,7 @@ async function loadTickets() {
 async function loadSupMsgs() { if (!sup.sel) return; const { data } = await client().from("support_messages").select("id,sender_id,staff,body,created_at").eq("ticket_id", sup.sel).order("created_at"); sup.msgs = data || []; }
 async function loadTarget() {
   sup.target = null; const t = sup.tickets.find(x => x.id === sup.sel); if (!t || !admView()) return;
-  const { data } = await client().from("profiles").select("id,full_name,username,account_status,suspended_until,warnings").eq("id", t.reported_user_id || t.user_id).maybeSingle(); sup.target = data;
+  const { data } = await client().from("profiles").select("id,full_name,username").eq("id", t.reported_user_id || t.user_id).maybeSingle(); sup.target = data ? (await mergeInfo([data]))[0] : null;
 }
 async function loadStatsOld() {
   if (!isAdmin()) return; const c = client();
@@ -1165,7 +1207,7 @@ async function s5act(a, id) {
   }
   render();
 }
-function viewAlerts() {
+function viewAlertsV1() {
   const g = {}, tk = {}, notes = [];
   ntf.list.forEach(n => {
     const pl = n.payload || {};
@@ -1253,11 +1295,11 @@ function viewAdmin() {
   return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
 }
 async function loadUser(id) {
-  const c = client(), [p, h] = await Promise.all([c.from("profiles").select(cols + ",account_status,suspended_until,status_reason,warnings,badge_awarded_at").eq("id", id).maybeSingle(), c.from("moderation_log").select("id,admin_id,action,reason,created_at").eq("target_id", id).order("created_at", { ascending: false }).limit(20)]);
-  dash.user = p.data; dash.hist = h.data || []; dash.tab = "users";
+  const c = client(), [p, h] = await Promise.all([c.from("profiles").select(cols).eq("id", id).maybeSingle(), c.from("moderation_log").select("id,admin_id,action,reason,created_at").eq("target_id", id).order("created_at", { ascending: false }).limit(20)]);
+  dash.user = p.data ? (await mergeInfo([p.data]))[0] : null; dash.hist = h.data || []; dash.tab = "users";
 }
 async function loadVerified() {
-  const { data } = await client().from("profiles").select(cols + ",badge_awarded_at,badge_awarded_by").not("badge", "is", null).order("badge_awarded_at", { ascending: false }).limit(100);
+  const { data } = await client().rpc("admin_verified");
   dash.verified = data || []; dash.by = await peopleByIds([...new Set(dash.verified.map(x => x.badge_awarded_by).filter(Boolean))]);
 }
 async function loadHistory() {
@@ -1279,7 +1321,7 @@ async function s6act(a, id) {
   else if (a === "usearch") {
     dash.q = (document.getElementById("dq") || {}).value || ""; const q = dash.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
     if (q.length < 2) sup.note = "Type at least 2 characters.";
-    else { const { data, error } = await c.from("profiles").select(cols + ",account_status,suspended_until").or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).limit(30); dash.users = data || []; if (error) sup.note = error.message; }
+    else { const { data, error } = await c.from("profiles").select(cols).or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).limit(30); dash.users = await mergeInfo(data || []); if (error) sup.note = error.message; }
   }
   else if (a === "upick") await loadUser(id);
   else if (a === "uback") dash.user = null;
@@ -1332,7 +1374,7 @@ function updFeedHtml() {
   const when = d => new Date(d).toLocaleDateString() + " " + fmtT(d);
   return upd.items.map(x => {
     const nw = new Date(x.created_at) > new Date(upd.shownSeen || upd.seen || 0), tag = nw ? `<span class="pill" style="background:var(--brand);color:var(--on-brand)">New</span>` : "";
-    if (x.kind === "ceo") return `<div class="card" style="margin:0;border-color:#e0a100;background:linear-gradient(180deg,rgba(224,161,0,.12),transparent),var(--surface)"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><div class="av sm" style="background:linear-gradient(135deg,#2f5bff,#18c3a5)">MO</div><div style="flex:1"><b>Michael Olalekan${bd("gold")}</b><div class="muted" style="font-size:12px">Founder &amp; CEO · personal message</div></div>${tag}</div><h3>${esc(x.title)}</h3><p style="white-space:pre-wrap;margin-top:6px">${esc(x.body)}</p><p class="muted" style="font-size:12px;margin-top:10px">${when(x.created_at)}</p></div>`;
+    if (x.kind === "ceo") return `<div class="card" style="margin:0;border-color:#e0a100;background:linear-gradient(180deg,rgba(224,161,0,.12),transparent),var(--surface)"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><img class="av sm" src="founder-sm.jpg" alt="Michael Olalekan" data-prof="${x.created_by || ""}" style="object-fit:cover;cursor:pointer"><div style="flex:1"><b>Michael Olalekan${bd("gold")}</b><div class="muted" style="font-size:12px">Founder &amp; CEO · personal message</div></div>${tag}</div><h3>${esc(x.title)}</h3><p style="white-space:pre-wrap;margin-top:6px">${esc(x.body)}</p><p class="muted" style="font-size:12px;margin-top:10px">${when(x.created_at)}</p></div>`;
     return `<div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill">Update</span>${tag}</div><h3 style="margin-top:8px">${esc(x.title)}</h3><p style="white-space:pre-wrap;margin-top:4px">${esc(x.body)}</p><p class="muted" style="font-size:12px;margin-top:10px">${when(x.created_at)}</p></div>`;
   }).join("");
 }
@@ -1394,6 +1436,182 @@ async function removePush() {
   try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) { await client().rpc("remove_push_subscription", { p_endpoint: sub.endpoint }); await sub.unsubscribe(); } push.status = ""; } catch (e) {}
 }
 const securityCard = () => `<div class="card"><h3>Account security</h3><label for="cp1">New password</label><input id="cp1" type="password" autocomplete="new-password"><label for="cp2">Confirm new password</label><input id="cp2" type="password" autocomplete="new-password"><button class="btn s" style="margin-top:12px" data-s4="pw">Change password</button><p class="muted" style="font-size:13px;margin:16px 0 8px">Deleting your account permanently removes your profile, messages and photos.</p><button class="btn s" style="color:#e5484d" data-s4="delacct">Delete my account</button></div>`;
+/* ---------- Public profiles, links, disappearing messages, notification clearing ---------- */
+const DUR = { 86400: "24 hours", 604800: "7 days", 2592000: "30 days" };
+const dbarHtml = c => c && c.disap ? `<div class="hint" style="padding:6px 12px;border-bottom:1px solid var(--line)">⏳ Disappearing messages: ${DUR[c.disap]}</div>` : "";
+async function mergeInfo(list) {
+  if (!list.length) return list;
+  const { data } = await client().rpc("admin_user_info", { p_ids: list.map(x => x.id) }), m = {}; (data || []).forEach(x => { m[x.id] = x; });
+  return list.map(x => ({ ...x, ...(m[x.id] || {}) }));
+}
+function linkify(t) {   // only http(s) links are ever created; text is escaped first
+  return esc(t).replace(/\b((?:https?:\/\/|www\.)[^\s<]+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|app|dev|ng|uk|info|me|ai|tv)(?:\/[^\s<]*)?)/gi, function (m, g, off, str) {
+    if (off > 0 && str[off - 1] === "@") return m;
+    let u = m, tail = ""; const mt = u.match(/[.,!?;:)\]]+$/); if (mt) { tail = mt[0]; u = u.slice(0, -tail.length); }
+    if (!u) return m;
+    const href = /^https?:\/\//i.test(u) ? u : "https://" + u;
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow" style="color:inherit;text-decoration:underline;word-break:break-all">${u}</a>${tail}`;
+  });
+}
+function choose(title, opts, note) {
+  return new Promise(res => {
+    const o = document.createElement("div");
+    o.style.cssText = "position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px";
+    o.innerHTML = `<div class="card" style="width:100%;max-width:420px;margin:0"><h3>${esc(title)}</h3>${note ? `<p class="muted" style="font-size:13px;margin:6px 0 12px">${esc(note)}</p>` : ""}<div style="display:grid;gap:8px">${opts.map(([l], i) => `<button class="btn s" data-ch="${i}">${esc(l)}</button>`).join("")}<button class="btn" data-ch="x" style="color:var(--muted)">Cancel</button></div></div>`;
+    o.onclick = e => { const b = e.target.closest("[data-ch]"); if (b) { o.remove(); res(b.dataset.ch === "x" ? null : opts[+b.dataset.ch][1]); } else if (e.target === o) { o.remove(); res(null); } };
+    document.body.appendChild(o);
+  });
+}
+async function openProfile(id) {
+  if (id === uid()) { go("profile"); return; }
+  let p = (s3.results || []).concat(s3.contacts, s3.blocked).find(x => x.id === id);
+  if (!p) { const { data } = await client().from("profiles").select(cols).eq("id", id).maybeSingle(); p = data; }
+  if (!p) return flash("Profile unavailable", "This profile can’t be opened.");
+  s3.view = p; s3.from = location.hash.slice(1) || "chats"; go("contacts");
+}
+document.addEventListener("click", e => { const gt = e.target.closest("[data-grp]"); if (gt) { e.preventDefault(); e.stopImmediatePropagation(); grp.deep = gt.dataset.grp; go("groups"); return; } const t = e.target.closest("[data-prof]"); if (!t || !t.dataset.prof) return; e.preventDefault(); e.stopImmediatePropagation(); openProfile(t.dataset.prof); }, true);
+function viewAlerts() {
+  const g = {}, tk = {}, notes = [];
+  ntf.list.forEach(n => {
+    const pl = n.payload || {};
+    if (n.type === "support" && pl.ticket_id) { tk[pl.ticket_id] = tk[pl.ticket_id] || { id: pl.ticket_id, at: n.created_at, unread: 0 }; if (!n.read_at) tk[pl.ticket_id].unread++; }
+    else if (n.type === "moderation") notes.push(n);
+    else if (pl.conversation_id) { const k = pl.conversation_id; g[k] = g[k] || { cid: k, sender: pl.sender_id, at: n.created_at, unread: 0 }; if (!n.read_at) g[k].unread++; }
+  });
+  const dot = u => u ? '<i class="ndot"></i>' : "", rm = k => `<button class="icon-btn" data-s4="ntf-del" data-id="${k}" aria-label="Remove notification">✕</button>`;
+  const wrap = (inner, k) => `<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px">${inner}${rm(k)}</div>`;
+  const chats = Object.values(g).map(x => { const p = ntf.people.find(q => q.id === x.sender), name = p ? p.full_name : "Someone";
+    return wrap(`<button class="item card" style="margin:0;flex:1" data-s4="ntf" data-id="${x.cid}"><span data-prof="${p ? p.id : ""}">${avatar(name, "", p && p.avatar_url)}</span><div class="t"><b><span class="nm">${esc(name)}${badges(p)}</span><small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${dot(x.unread)}</button>`, "c:" + x.cid); }).join("");
+  const sups = Object.values(tk).map(x => wrap(`<button class="item card" style="margin:0;flex:1" data-s5="open" data-id="${x.id}"><div class="t"><b>Shigo Support<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new support message" + (x.unread > 1 ? "s" : "") : "Support conversation"}</span></div>${dot(x.unread)}</button>`, "t:" + x.id)).join("");
+  const say = { warn: "You received a warning from the moderators.", suspend: "Your account was suspended.", ban: "Your account was banned.", restore: "Your account was restored.", appeal_approved: "Your appeal was approved.", appeal_rejected: "Your appeal was rejected.", badge_blue: "You received the blue verified badge.", badge_black: "You received the black verified badge.", badge_removed: "Your verified badge was removed." };
+  const mods = notes.map(n => wrap(`<div class="card" style="margin:0;flex:1"><b>Account notice</b><p class="muted">${esc(say[n.payload.action] || "Your account was updated.")}${n.payload.reason ? " Reason: " + esc(n.payload.reason) : ""}</p></div>`, "n:" + n.id)).join("");
+  const all = mods + sups + chats, unread = ntf.list.filter(x => !x.read_at).length;
+  return `<div class="page">${bar("Notifications", themeBtn())}${all ? `<div class="cta" style="margin-bottom:14px"><button class="btn s" data-s4="ntf-all">Mark all as read${unread ? " (" + unread + ")" : ""}</button><button class="btn s" data-s4="ntf-clear">Clear all</button></div>${all}` : `<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>New message alerts show up here.</div>`}</div>`;
+}
+/* ---------- Public groups and communities ---------- */
+const GCATS = ["Community", "Faith", "Education", "Business", "Sports", "Entertainment", "Technology", "Family", "Other"];
+const gmode = m => m === "announce" ? "Announcements only" : "Everyone can chat";
+const gsel = "id,conversation_id,name,avatar_url,description,category,mode,members_visibility,status,created_at,group_counts(member_count)";
+const grp = { tab: "discover", q: "", cat: "All", list: [], mine: [], mineIds: null, loaded: false, view: null, members: null, settings: false, edit: null, form: null, note: "", deep: null };
+const cnt = g => { const c = g && g.group_counts; return Array.isArray(c) ? (c[0] ? c[0].member_count : 0) : (c ? c.member_count : 0); };
+const plural = n => n + " member" + (n === 1 ? "" : "s");
+const noteG = () => grp.note ? `<div class="banner" style="margin:0 0 12px" role="status">${esc(grp.note)}</div>` : "";
+const canPost = c => !c.isGroup || (c.group.status === "active" && !c.restricted && !!c.role && (c.group.mode === "chat" || ["owner", "admin", "moderator"].includes(c.role)));
+const senderName = id => chat.people[id] ? chat.people[id].full_name : "Member";
+async function loadSenders() {
+  const c0 = chat.convos.find(x => x.id === chat.active); if (!c0 || !c0.isGroup) return;
+  const need = [...new Set(chat.msgs.map(m => m.sender_id))].filter(i => !chat.people[i]); if (!need.length) return;
+  (await peopleByIds(need)).forEach(p => { chat.people[p.id] = p; });
+}
+async function loadGroups() {
+  const c = client(); let q = c.from("groups").select(gsel).eq("status", "active");
+  const t = grp.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
+  if (t.length >= 2) q = q.or(`name.ilike.%${t}%,description.ilike.%${t}%`);
+  if (grp.cat !== "All") q = q.eq("category", grp.cat);
+  const { data } = await q.order("created_at", { ascending: false }).limit(60);
+  grp.list = (data || []).sort((a, b) => cnt(b) - cnt(a));
+  const { data: mm } = await c.from("group_members").select("group_id,role").eq("user_id", uid());
+  grp.mineIds = new Map((mm || []).map(x => [x.group_id, x.role]));
+  const ids = [...grp.mineIds.keys()];
+  if (ids.length) { const { data: my } = await c.from("groups").select(gsel).in("id", ids); grp.mine = my || []; } else grp.mine = [];
+}
+async function fetchGroup(id) { const { data } = await client().from("groups").select(gsel).eq("id", id).maybeSingle(); grp.view = data; if (!data) grp.note = "This group isn’t available."; }
+async function loadMembers() { const { data, error } = await client().rpc("group_members_list", { p_gid: grp.view.id }); if (error) { grp.note = error.message; grp.members = null; } else grp.members = data; }
+function groupCard(g) {
+  const joined = grp.mineIds && grp.mineIds.has(g.id), n = cnt(g);
+  return `<div class="card" style="margin-bottom:10px;display:flex;gap:12px;align-items:flex-start"><button style="flex:none" data-s8="view" data-id="${g.id}" aria-label="Open ${esc(g.name)}">${avatar(g.name, "", g.avatar_url)}</button><div style="flex:1;min-width:0"><button data-s8="view" data-id="${g.id}" style="text-align:left;font-weight:800">${esc(g.name)}</button><div class="muted" style="font-size:13px">${plural(n)} · ${esc(g.category)}</div><p style="font-size:14px;margin:4px 0 8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(g.description || "No description yet.")}</p><span class="pill">${gmode(g.mode)}</span></div>${joined ? `<button class="btn s" style="padding:8px 14px" data-s8="chat" data-id="${g.id}">Open</button>` : `<button class="btn p" style="padding:8px 14px" data-s8="join" data-id="${g.id}">Join</button>`}</div>`;
+}
+const grpListHtml = () => !grp.loaded ? `<p class="muted">Loading groups…</p>` : grp.list.length ? grp.list.map(groupCard).join("") : `<div class="card empty" style="margin:0 auto"><h3>No groups found</h3>Try another search, or start the first one with New group.</div>`;
+const grpMineHtml = () => !grp.loaded ? `<p class="muted">Loading…</p>` : grp.mine.length ? grp.mine.map(groupCard).join("") : `<div class="card empty" style="margin:0 auto"><h3>You haven’t joined any groups</h3>Find a community in Discover, or create your own.</div>`;
+function paintGrp() {
+  const l = document.getElementById("grplist"); if (l) l.innerHTML = grp.tab === "mine" ? grpMineHtml() : grpListHtml();
+  const gc = document.getElementById("gcount"); if (gc && grp.view) gc.textContent = plural(cnt(grp.view)) + " · " + grp.view.category;
+}
+function onCountEvent(p) {
+  const r = p.new; if (!r) return;
+  [...grp.list, ...grp.mine, grp.view].forEach(g => { if (g && g.id === r.group_id) g.group_counts = { member_count: r.member_count }; });
+  paintGrp();
+}
+function groupFormHtml() {
+  const f = grp.form, seg = (k, opts) => `<div class="seg" style="flex-wrap:wrap">${opts.map(([v, l]) => `<button class="${f[k] === v ? "on" : ""}" data-s8="fset" data-id="${k}|${v}">${l}</button>`).join("")}</div>`;
+  return `<div class="page">${bar("New group", themeBtn())}<button class="btn s" data-s8="cancel" style="margin-bottom:12px">${ic("back")} Cancel</button>${noteG()}<div class="card"><label for="gf-name">Group name</label><input id="gf-name" type="text" maxlength="60" value="${esc(f.name)}"><label for="gf-desc">About this group</label><textarea id="gf-desc" maxlength="300">${esc(f.description)}</textarea><label for="gf-cat">Category</label><select id="gf-cat">${GCATS.map(c => `<option ${f.category === c ? "selected" : ""}>${c}</option>`).join("")}</select><label>Who can post</label>${seg("mode", [["chat", "Everyone can chat"], ["announce", "Admins only (announcements)"]])}<label>Who can see the member list</label>${seg("vis", [["members", "Members"], ["admins", "Admins only"]])}<p class="muted" style="font-size:13px;margin-top:10px">Groups are public. Your name is not shown as the owner. You can add a group photo in the group settings after creating it.</p><button class="btn p" style="margin-top:14px" data-s8="create">Create group</button></div></div>`;
+}
+function membersHtml(g, role) {
+  const rank = { owner: 4, admin: 3, moderator: 2, member: 1 }, my = rank[role] || 0;
+  const rows = grp.members.map(m => { const tr = rank[m.role] || 1, can = my >= 2 && my > tr && m.id !== uid(), bt = (a, i, l) => `<button class="btn s" style="padding:4px 10px" data-s8="${a}" data-id="${i}">${l}</button>`;
+    return `<div class="tg" style="gap:8px;flex-wrap:wrap"><span data-prof="${m.id}" style="display:flex;align-items:center;gap:8px;cursor:pointer;min-width:0">${avatar(m.full_name, "sm", m.avatar_url)}<span class="nm">${esc(m.full_name)}${badges(m)}</span></span><span class="pill">${m.restricted ? "restricted" : m.role}</span>${can ? `<span style="display:flex;gap:6px;flex-wrap:wrap">${my === 4 && m.role !== "admin" ? bt("role", m.id + "|admin", "Make admin") : ""}${my >= 3 ? bt("role", m.id + "|" + (m.role === "moderator" ? "member" : "moderator"), m.role === "moderator" ? "Demote" : "Make mod") : ""}${bt("restrict", m.id + "|" + (m.restricted ? 0 : 1), m.restricted ? "Unrestrict" : "Restrict")}${bt("remove", m.id, "Remove")}</span>` : ""}</div>`; }).join("");
+  return `<div class="card"><h3>Members (${grp.members.length})</h3>${my >= 2 ? `<div style="display:flex;gap:8px;margin:8px 0 12px"><input type="text" id="gm-user" style="flex:1;min-width:0" placeholder="Add by username" autocapitalize="none"><button class="btn s" data-s8="add">Add</button></div>` : ""}${rows}</div>`;
+}
+function groupSettingsHtml(g, role) {
+  const f = grp.edit || { name: g.name, description: g.description, category: g.category, mode: g.mode, vis: g.members_visibility };
+  const seg = (k, opts) => `<div class="seg" style="flex-wrap:wrap">${opts.map(([v, l]) => `<button class="${f[k] === v ? "on" : ""}" data-s8="set" data-id="${k}|${v}">${l}</button>`).join("")}</div>`;
+  return `<div class="card"><h3>Group settings</h3><label for="gs-name">Name</label><input id="gs-name" type="text" maxlength="60" value="${esc(f.name)}"><label for="gs-desc">Description</label><textarea id="gs-desc" maxlength="300">${esc(f.description)}</textarea><label for="gs-cat">Category</label><select id="gs-cat">${GCATS.map(c => `<option ${f.category === c ? "selected" : ""}>${c}</option>`).join("")}</select><label>Who can post</label>${seg("mode", [["chat", "Everyone can chat"], ["announce", "Admins only (announcements)"]])}<label>Who can see the member list</label>${seg("vis", [["members", "Members"], ["admins", "Admins only"]])}<div class="cta" style="margin-top:14px"><button class="btn p" data-s8="save">Save changes</button><button class="btn s" data-s8="gphoto">Change photo</button></div><input type="file" id="gpf" accept="image/*" hidden>${role === "owner" ? `<button class="btn s" style="color:#e5484d;margin-top:12px" data-s8="delete">Delete group</button>` : ""}</div>`;
+}
+function groupPageHtml() {
+  const g = grp.view, role = grp.mineIds && grp.mineIds.get(g.id), staff = ["owner", "admin", "moderator"].includes(role), adm = ["owner", "admin"].includes(role), b = (a, l, c = "s") => `<button class="btn ${c}" data-s8="${a}" data-id="${g.id}">${l}</button>`;
+  return `<div class="page">${bar("Group", themeBtn())}<button class="btn s" data-s8="back" style="margin-bottom:12px">${ic("back")} Back</button>${noteG()}
+  <div class="card" style="text-align:center">${avatar(g.name, "lg", g.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(g.name)}</h3><p class="muted" id="gcount">${plural(cnt(g))} · ${esc(g.category)}</p><p style="margin:8px 0"><span class="pill">${gmode(g.mode)}</span></p><p style="margin-top:8px;white-space:pre-wrap">${esc(g.description || "No description yet.")}</p><div class="cta" style="justify-content:center;margin-top:14px">${role ? b("chat", g.mode === "announce" ? "Open announcements" : "Open chat", "p") : b("join", "Join group", "p")}${b("link", "Copy invite link")}</div></div>
+  <div class="card"><div class="cta">${role && (staff || g.members_visibility === "members") ? b("members", "Members") : ""}${adm ? b("settings", "Group settings") : ""}${role && role !== "owner" ? b("leave", "Leave") : ""}${b("report", "Report group")}</div>${!role ? `<p class="muted" style="font-size:13px;margin-top:10px">The member list is private. Join to take part.</p>` : ""}</div>${grp.members ? membersHtml(g, role) : ""}${grp.settings ? groupSettingsHtml(g, role) : ""}</div>`;
+}
+function viewGroups() {
+  if (grp.form) return groupFormHtml();
+  if (grp.view) return groupPageHtml();
+  const tabs = [["discover", "Discover"], ["mine", "My groups"]].map(([v, l]) => `<button class="${grp.tab === v ? "on" : ""}" data-s8="tab" data-id="${v}">${l}</button>`).join("");
+  const cats = ["All", ...GCATS].map(c => `<button class="${grp.cat === c ? "on" : ""}" data-s8="cat" data-id="${c}">${c}</button>`).join("");
+  const body = grp.tab === "discover" ? `<div style="display:flex;gap:8px;margin-bottom:10px"><input type="text" id="gq" style="flex:1;min-width:0" placeholder="Search groups" value="${esc(grp.q)}" aria-label="Search groups"><button class="btn p" data-s8="search">Search</button></div><div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${cats}</div><div id="grplist">${grpListHtml()}</div>` : `<div id="grplist">${grpMineHtml()}</div>`;
+  return `<div class="page" id="grpbody">${bar("Groups", themeBtn())}<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap"><div class="seg">${tabs}</div><button class="btn p" style="padding:9px 16px;margin-left:auto" data-s8="new">New group</button></div>${noteG()}${body}</div>`;
+}
+async function s8act(a, id) {
+  const c = client(), val = i => (document.getElementById(i) || {}).value || ""; grp.note = "";
+  const readForm = () => { if (grp.form) grp.form = { ...grp.form, name: val("gf-name"), description: val("gf-desc"), category: val("gf-cat") || grp.form.category }; if (grp.edit && document.getElementById("gs-name")) grp.edit = { ...grp.edit, name: val("gs-name"), description: val("gs-desc"), category: val("gs-cat") || grp.edit.category }; };
+  const refresh = async () => { await loadGroups(); if (grp.view) { await fetchGroup(grp.view.id); if (grp.members) await loadMembers(); } };
+  const g = grp.view;
+  if (a === "tab") grp.tab = id;
+  else if (a === "cat") { grp.cat = id; await loadGroups(); }
+  else if (a === "search") { grp.q = val("gq"); await loadGroups(); }
+  else if (a === "new") grp.form = { name: "", description: "", category: "Community", mode: "chat", vis: "members" };
+  else if (a === "fset") { readForm(); const [k, v] = id.split("|"); grp.form[k] = v; }
+  else if (a === "cancel") grp.form = null;
+  else if (a === "create") {
+    readForm(); const f = grp.form;
+    const { data, error } = await c.rpc("create_group", { p_name: f.name, p_description: f.description, p_category: f.category, p_mode: f.mode, p_visibility: f.vis });
+    if (error) grp.note = error.message; else { grp.form = null; await loadGroups(); await fetchGroup(data); flash("Group created", "Your group is live and public."); }
+  }
+  else if (a === "view") { if (!grp.mineIds) await loadGroups(); await fetchGroup(id); grp.members = null; grp.settings = false; grp.edit = null; }
+  else if (a === "back") { grp.view = null; grp.members = null; grp.settings = false; grp.edit = null; await loadGroups(); }
+  else if (a === "join") { const { error } = await c.rpc("join_group", { p_gid: id }); if (error) grp.note = error.message; else flash("Joined", "You’re now a member."); await refresh(); }
+  else if (a === "leave") { if (!confirm("Leave this group?")) return; const { error } = await c.rpc("leave_group", { p_gid: id }); if (error) grp.note = error.message; grp.members = null; await refresh(); }
+  else if (a === "chat") { const t = (g && g.id === id ? g : [...grp.list, ...grp.mine].find(x => x.id === id)); if (!t) return; return s4act("ntf", t.conversation_id); }
+  else if (a === "members") { if (grp.members) grp.members = null; else await loadMembers(); }
+  else if (a === "add") { const u = val("gm-user").trim().replace(/^@/, ""); if (!u) return; const { error } = await c.rpc("add_member", { p_gid: g.id, p_username: u }); grp.note = error ? error.message : "Member added."; await refresh(); }
+  else if (a === "role") { const [u, r] = id.split("|"); const { error } = await c.rpc("set_member_role", { p_gid: g.id, p_uid: u, p_role: r }); if (error) grp.note = error.message; await loadMembers(); }
+  else if (a === "restrict") { const [u, f] = id.split("|"); const { error } = await c.rpc("set_member_restricted", { p_gid: g.id, p_uid: u, p_flag: f === "1" }); if (error) grp.note = error.message; await loadMembers(); }
+  else if (a === "remove") { if (!confirm("Remove this member? They won’t be able to rejoin.")) return; const { error } = await c.rpc("remove_member", { p_gid: g.id, p_uid: id, p_ban: true }); if (error) grp.note = error.message; await refresh(); }
+  else if (a === "settings") { grp.settings = !grp.settings; grp.edit = { name: g.name, description: g.description, category: g.category, mode: g.mode, vis: g.members_visibility }; }
+  else if (a === "set") { readForm(); const [k, v] = id.split("|"); grp.edit[k] = v; }
+  else if (a === "save") {
+    readForm(); const f = grp.edit;
+    const { error } = await c.rpc("update_group", { p_gid: g.id, p_name: f.name, p_description: f.description, p_category: f.category, p_mode: f.mode, p_visibility: f.vis, p_avatar: null });
+    if (error) grp.note = error.message; else { grp.settings = false; grp.edit = null; await fetchGroup(g.id); flash("Saved", "Group settings updated."); }
+  }
+  else if (a === "gphoto") { document.getElementById("gpf").click(); return; }
+  else if (a === "delete") { if (!confirm("Delete this group for everyone? All its messages will be removed.")) return; const { error } = await c.rpc("delete_group", { p_gid: g.id }); if (error) grp.note = error.message; else { grp.view = null; grp.settings = false; flash("Group deleted", ""); } await loadGroups(); }
+  else if (a === "link") { const u = location.origin + location.pathname + "#g-" + id; try { await navigator.clipboard.writeText(u); } catch (e) {} flash("Invite link copied", "Anyone signed in can open it."); return; }
+  else if (a === "report") { sup.form = { kind: "complaint", ru: "", cat: "", sub: "Report group: " + (g ? g.name : ""), body: "" }; sup.sel = null; go("support"); return; }
+  render();
+}
+async function uploadGroupAvatar(f) {
+  const g = grp.view; if (!g || !okImg(f)) { grp.note = "Choose a photo under 15 MB."; return render(); }
+  try {
+    const blob = await resizeImage(f, 512, .85, true), path = `${uid()}/group-${Date.now()}.jpg`, st = client().storage.from("avatars");
+    const up = await st.upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" }); if (up.error) throw up.error;
+    const { error } = await client().rpc("update_group", { p_gid: g.id, p_name: g.name, p_description: g.description, p_category: g.category, p_mode: g.mode, p_visibility: g.members_visibility, p_avatar: st.getPublicUrl(path).data.publicUrl });
+    if (error) throw error; await fetchGroup(g.id); grp.note = "Group photo updated.";
+  } catch (e) { grp.note = "Couldn’t upload: " + (e.message || "error"); }
+  render();
+}
+document.addEventListener("change", e => { if (e.target.id === "gpf" && e.target.files[0]) { uploadGroupAvatar(e.target.files[0]); e.target.value = ""; } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "gq") s8act("search"); });
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
