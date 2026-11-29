@@ -159,6 +159,10 @@ ul.road{padding-left:18px;font-size:14px;color:var(--muted)}ul.road li{margin:3p
 .b{animation:none}.b.new{animation:pop .25s ease both}
 body.appmode{position:fixed;left:0;right:0;top:var(--appTop,0px);height:var(--appH,100dvh);overflow:hidden}
 body.appmode #app{height:100%;padding-top:env(safe-area-inset-top,0px)}
+textarea{width:100%;min-height:110px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:inherit;color:inherit;resize:vertical}
+.bd{display:inline-flex;vertical-align:-3px;margin-left:4px}.bd svg{width:16px;height:16px;stroke:none}
+.nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:inherit;color:inherit}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -395,15 +399,15 @@ function viewApp(r) {
 }
 
 /* 7. ROUTER — hash routes: welcome, login, register, chats, contacts, groups, alerts, profile, prefs */
-const appRoutes = tabs.map(t => t[0]);
+const appRoutes = [...tabs.map(t => t[0]), "support", "admin"];
 function render() {
   let r = location.hash.slice(1) || "welcome";
   if (state.session && !appRoutes.includes(r)) r = "chats";
   if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
   const root = document.getElementById("root");
-  root.innerHTML = state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
+  root.innerHTML = state.session && restricted() && !state.recovery ? viewRestricted() : state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
   if (appRoutes.includes(r)) { const m = root.querySelector(".main"); if (m) m.parentElement.style.minHeight = "0"; }
-  window.scrollTo(0, 0); document.body.classList.toggle("appmode", appRoutes.includes(r) && !state.recovery); fitViewport(); afterRender();
+  window.scrollTo(0, 0); document.body.classList.toggle("appmode", appRoutes.includes(r) && !state.recovery && !(state.session && restricted())); fitViewport(); afterRender();
 }
 const go = r => { location.hash === "#" + r ? render() : (location.hash = r); };
 window.addEventListener("hashchange", render);
@@ -422,6 +426,8 @@ document.addEventListener("click", e => {
   else if (d.chatgroup) { const c = convos.find(x => x.group === d.chatgroup); state.convo = c ? c.id : null; state.open = true; go("chats"); }
   else if (d.s3) s3act(d.s3, d.id);
   else if (d.s4) s4act(d.s4, d.id);
+  else if (d.s5) s5act(d.s5, d.id);
+  else if (d.s6) s6act(d.s6, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { authService.signOut(); }
 });
@@ -457,7 +463,7 @@ document.addEventListener("submit", async e => {
 
 async function loadProfile() {
   if (!state.session) return;
-  const { data } = await client().from("profiles").select("full_name,username,bio,created_at,avatar_url").eq("id", state.session.user.id).maybeSingle();
+  const { data } = await client().from("profiles").select("id,full_name,username,bio,created_at,avatar_url,badge,premium_until,account_status,suspended_until,status_reason,warnings").eq("id", state.session.user.id).maybeSingle();
   state.profile = data;
 }
 function handleAuth(ev, s) {
@@ -469,7 +475,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -501,7 +507,7 @@ function liveBase(r) {
   if (r === "contacts") return soon("Contacts", "No contacts yet", "Searching for people by name or username arrives in Stage 3.");
   if (r === "groups") return soon("Groups", "No groups yet", "Group chats arrive in Stage 7.");
   if (r === "alerts") return soon("Notifications", "You’re all caught up", "Notifications arrive in Stage 9.");
-  if (r === "profile") return `<div class="page">${bar("Profile", themeBtn())}<div class="card" style="text-align:center">${avatar(name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p></div>
+  if (r === "profile") return `<div class="page">${bar("Profile", themeBtn())}<div class="card" style="text-align:center">${avatar(name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(name)}${badges(p)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p></div>
   <div class="card"><h3>Account</h3><div class="tg"><span>Email</span><span class="muted">${esc(u.email)}</span></div><div class="tg"><span>Email verified</span><span class="pill">${u.email_confirmed_at ? "Yes" : "No"}</span></div><div class="tg"><span>Joined</span><span class="muted">${p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</span></div></div>
   <p class="muted">Editing your profile and photo arrives in Stage 3.</p></div>`;
   const cur = theme.get(), seg = [["light","Light"],["dark","Dark"],["system","System"]].map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-theme-set="${v}">${l}</button>`).join("");
@@ -512,7 +518,7 @@ function liveBase(r) {
 }
 const s3 = { q: "", results: null, contacts: [], blocked: [], settings: null, view: null, editing: false, note: "", draft: null };
 const uid = () => state.session.user.id;
-const cols = "id,full_name,username,bio,created_at,avatar_url";
+const cols = "id,full_name,username,bio,created_at,avatar_url,badge,premium_until";
 async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
 async function loadS3() {
   const c = client(), me = uid();
@@ -538,7 +544,7 @@ async function s3act(a, id) {
   else if (a === "rem") { await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
   else if (a === "blk") { if (!confirm("Block this person?")) return; await c.from("blocked_users").insert({ blocker_id: me, blocked_id: id }); await c.from("contacts").delete().eq("owner_id", me).eq("contact_id", id); await loadS3(); }
   else if (a === "unblk") { await c.from("blocked_users").delete().eq("blocker_id", me).eq("blocked_id", id); await loadS3(); }
-  else if (a === "rep") { const r = prompt("Why are you reporting this account?"); if (!r || r.trim().length < 3) return; const { error } = await c.from("reports").insert({ reporter_id: me, reported_user_id: id, reason: r.trim().slice(0, 1000) }); s3.note = error ? "Couldn’t send the report." : "Report sent. Thank you."; }
+  else if (a === "rep") { const v = s3.view; if (v) { sup.form = { kind: "report_user", ru: v.username, sub: "Report about @" + v.username, body: "" }; sup.sel = null; go("support"); } return; }
   else if (a === "pedit") { s3.editing = true; s3.draft = null; }
   else if (a === "pcancel") s3.editing = false;
   else if (a === "psave") {
@@ -561,11 +567,11 @@ async function s3act(a, id) {
   render();
 }
 const noteHtml = () => s3.note ? `<div class="banner" style="margin:0 0 14px" role="status">${esc(s3.note)}</div>` : "";
-const personRow = (p, tag) => `<button class="item card" style="margin-bottom:8px" data-s3="view" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b>${esc(p.full_name)}</b><span>@${esc(p.username)}</span></div>${tag ? `<span class="pill">${tag}</span>` : ""}</button>`;
+const personRow = (p, tag) => `<button class="item card" style="margin-bottom:8px" data-s3="view" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b>${esc(p.full_name)}${badges(p)}</b><span>@${esc(p.username)}</span></div>${tag ? `<span class="pill">${tag}</span>` : ""}</button>`;
 function viewPerson(p) {
   const c = isC(p.id), b = isB(p.id);
   return `<div class="page"><button class="btn s" data-s3="back" style="margin-bottom:14px">${ic("back")} Back</button>
-  <div class="card" style="text-align:center">${avatar(p.full_name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
+  <div class="card" style="text-align:center">${avatar(p.full_name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}${badges(p)}</h3><p class="muted">@${esc(p.username)}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p><p class="muted" style="font-size:13px;margin-top:8px">Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>${noteHtml()}
   <div class="cta">${b ? "" : c ? `<button class="btn s" data-s3="rem" data-id="${p.id}">Remove contact</button>` : `<button class="btn p" data-s3="add" data-id="${p.id}">Add contact</button>`}<button class="btn p" data-s3="msg" data-id="${p.id}" ${b ? "disabled" : ""}>Message</button>${b ? `<button class="btn s" data-s3="unblk" data-id="${p.id}">Unblock</button>` : `<button class="btn s" data-s3="blk" data-id="${p.id}">Block</button>`}<button class="btn s" data-s3="rep" data-id="${p.id}">Report</button></div></div>`;
 }
 function viewContacts() {
@@ -578,7 +584,7 @@ function viewContacts() {
 function viewMyProfile() {
   const p = state.profile || {}, u = state.session.user, name = p.full_name || "Your account", d = s3.draft || { name: p.full_name || "", un: p.username || "", bio: p.bio || "" };
   const form = `<div class="card"><h3>Edit profile</h3><label for="pe-name">Full name</label><input id="pe-name" type="text" maxlength="80" value="${esc(d.name)}"><label for="pe-user">Username</label><input id="pe-user" type="text" maxlength="20" autocapitalize="none" value="${esc(d.un)}"><label for="pe-bio">Short bio (160 characters max)</label><input id="pe-bio" type="text" maxlength="160" value="${esc(d.bio)}"><div class="cta" style="margin-top:16px"><button class="btn p" data-s3="psave">Save</button><button class="btn s" data-s3="pcancel">Cancel</button></div></div>`;
-  return `<div class="page">${bar("Profile", themeBtn())}${noteHtml()}<div class="card" style="text-align:center">${avatar(name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(name)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p>${s3.editing ? "" : `<button class="btn s" style="margin-top:14px" data-s3="pedit">Edit profile</button> <button class="btn s" style="margin-top:14px" data-s3="photo">Change photo</button><input type="file" id="avf" accept="image/*" hidden>`}</div>${s3.editing ? form : ""}
+  return `<div class="page">${bar("Profile", themeBtn())}${noteHtml()}<div class="card" style="text-align:center">${avatar(name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(name)}${badges(p)}</h3><p class="muted">${p.username ? "@" + esc(p.username) : "Loading…"}</p><p style="margin-top:8px">${esc(p.bio || "No bio yet.")}</p>${s3.editing ? "" : `<button class="btn s" style="margin-top:14px" data-s3="pedit">Edit profile</button> <button class="btn s" style="margin-top:14px" data-s3="photo">Change photo</button><input type="file" id="avf" accept="image/*" hidden>`}</div>${s3.editing ? form : ""}
   <div class="card"><h3>Account</h3><div class="tg"><span>Email</span><span class="muted">${esc(u.email)}</span></div><div class="tg"><span>Email verified</span><span class="pill">${u.email_confirmed_at ? "Yes" : "No"}</span></div><div class="tg"><span>Joined</span><span class="muted">${p.created_at ? new Date(p.created_at).toLocaleDateString() : ""}</span></div></div>
   <p class="muted">Profile photos arrive with media storage in Stage 8.</p></div>`;
 }
@@ -591,9 +597,11 @@ function viewPrefs() {
   <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">“Show when I’m online” is live now. “Last seen” will take effect in a later update.</p></div>
   <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
-  ${notifCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
+  ${notifCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
+  if (r === "support") return viewSupport();
+  if (r === "admin") return viewAdmin();
   if (r === "chats") return viewChats();
   if (r === "alerts") return viewAlerts();
   if (r === "contacts") return viewContacts();
@@ -631,7 +639,7 @@ function listHtml() {
   const q = ((document.getElementById("cq") || {}).value || "").toLowerCase();
   const rows = chat.convos.filter(c => c.other.full_name.toLowerCase().includes(q)).map(c => {
     const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
-    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}<small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
+    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}<div class="t"><b><span class="nm">${esc(c.other.full_name)}${badges(c.other)}</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
   }).join("");
   return rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`;
 }
@@ -662,7 +670,7 @@ function rbarHtml() {
 function paneHtml() {
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
-  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
@@ -679,6 +687,8 @@ function paintThread(force) {
 }
 function afterRender() {   // a chat always opens at the newest message
   const m = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
+  if (document.getElementById("supbody")) supRefresh();
+  if (document.getElementById("admstats")) loadStats();
   if (!m) return;
   const down = () => { m.scrollTop = m.scrollHeight; };
   down(); requestAnimationFrame(down); setTimeout(down, 250);
@@ -774,6 +784,8 @@ function startRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, () => loadNtf().then(() => { if (location.hash === "#alerts") render(); }))
     .on("postgres_changes", { event: "*", schema: "public", table: "message_receipts" }, refreshSoon)
     .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, refreshSoon)
+    .on("postgres_changes", { event: "*", schema: "public", table: "support_messages" }, supRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, supRefresh)
     .subscribe(st => { rt.status = st; });
   rt.pres = c.channel("shigo-presence", { config: { presence: { key: uid() } } });
   rt.pres.on("presence", { event: "sync" }, () => { rt.online = new Set(Object.keys(rt.pres.presenceState())); paintSub(); })
@@ -845,10 +857,10 @@ async function loadNtf() {
   ntf.people = await peopleByIds([...new Set(ntf.list.map(n => n.payload && n.payload.sender_id).filter(Boolean))]);
   paintBadge();
 }
-function viewAlerts() {
+function viewAlertsOld() {
   const g = {}; ntf.list.forEach(n => { const k = n.payload && n.payload.conversation_id; if (!k) return; g[k] = g[k] || { cid: k, sender: n.payload.sender_id, at: n.created_at, unread: 0 }; if (!n.read_at) g[k].unread++; });
   const rows = Object.values(g).map(x => { const p = ntf.people.find(q => q.id === x.sender), name = p ? p.full_name : "Someone";
-    return `<button class="item card" style="margin-bottom:8px" data-s4="ntf" data-id="${x.cid}">${avatar(name, "", p && p.avatar_url)}<div class="t"><b>${esc(name)}<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${x.unread ? '<i class="ndot"></i>' : ""}</button>`; }).join("");
+    return `<button class="item card" style="margin-bottom:8px" data-s4="ntf" data-id="${x.cid}">${avatar(name, "", p && p.avatar_url)}<div class="t"><b><span class="nm">${esc(name)}${badges(p)}</span><small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${x.unread ? '<i class="ndot"></i>' : ""}</button>`; }).join("");
   return `<div class="page">${bar("Notifications", themeBtn())}${rows ? `<button class="btn s" style="margin-bottom:14px" data-s4="ntf-all">Mark all as read</button>${rows}` : `<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>New message alerts show up here.</div>`}</div>`;
 }
 function notify(title, body, tag) {
@@ -965,6 +977,258 @@ document.addEventListener("click", e => {
   o.style.cssText = "position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:16px";
   o.innerHTML = `<img src="${esc(i.src)}" alt="Photo" style="max-width:100%;max-height:100%;border-radius:8px">`; o.onclick = () => o.remove(); document.body.appendChild(o);
 });
+/* ---------- Support, reports and admin ---------- */
+const sup = { tickets: [], people: [], sel: null, msgs: [], form: null, note: "", filter: "open", target: null, stats: null };
+const KIND = { report_user: "Report a user", complaint: "Complaint or problem", appeal: "Appeal a decision", other: "Other" };
+const isAdmin = () => !!(state.session && brand.founder && brand.founder === state.session.user.id);
+const restricted = () => { const p = state.profile; return !!p && (p.account_status === "banned" || (p.account_status === "suspended" && new Date(p.suspended_until) > new Date())); };
+const admView = () => location.hash === "#admin" && isAdmin();
+const pn = id => { const p = sup.people.find(x => x.id === id); return p ? p.full_name + " (@" + p.username + ")" : "Unknown user"; };
+const stLabel = t => ({ open: "Open", in_progress: "In progress", waiting_user: "Waiting for user", resolved: "Resolved", closed: "Closed" }[t.status] || "Open");
+const noteSup = () => sup.note ? `<div class="banner" style="margin:0 0 12px" role="status">${esc(sup.note)}</div>` : "";
+const supportCard = () => `<div class="card"><h3>Help &amp; support</h3><p class="muted" style="margin-bottom:12px">Report a user, make a complaint or ask for help. Only the Shigo admin can read your requests.</p><button class="btn p" data-go="support">Contact support</button>${isAdmin() ? ` <button class="btn s" data-go="admin">Admin panel</button>` : ""}</div>`;
+async function loadTickets() {
+  const { data } = await client().from("support_tickets").select("id,user_id,kind,subject,reported_user_id,status,outcome,category,created_at,updated_at").order("updated_at", { ascending: false }).limit(100);
+  sup.tickets = data || [];
+  sup.people = await peopleByIds([...new Set(sup.tickets.flatMap(t => [t.user_id, t.reported_user_id]).filter(Boolean))]);
+}
+async function loadSupMsgs() { if (!sup.sel) return; const { data } = await client().from("support_messages").select("id,sender_id,staff,body,created_at").eq("ticket_id", sup.sel).order("created_at"); sup.msgs = data || []; }
+async function loadTarget() {
+  sup.target = null; const t = sup.tickets.find(x => x.id === sup.sel); if (!t || !admView()) return;
+  const { data } = await client().from("profiles").select("id,full_name,username,account_status,suspended_until,warnings").eq("id", t.reported_user_id || t.user_id).maybeSingle(); sup.target = data;
+}
+async function loadStatsOld() {
+  if (!isAdmin()) return; const c = client();
+  const [a, b] = await Promise.all([c.from("profiles").select("id", { count: "exact", head: true }), c.from("profiles").select("id", { count: "exact", head: true }).neq("account_status", "active")]);
+  sup.stats = { users: a.count || 0, restricted: b.count || 0 }; paintSup();
+}
+const statsHtmlOld = () => { const s = sup.stats, open = sup.tickets.filter(t => t.status !== "resolved").length; return `<div class="card"><div class="tg"><span>Registered users</span><b>${s ? s.users : "…"}</b></div><div class="tg"><span>Open requests</span><b>${open}</b></div><div class="tg"><span>Suspended or banned</span><b>${s ? s.restricted : "…"}</b></div></div>`; };
+function ticketListHtmlOld() {
+  const adm = admView();
+  const l = adm ? sup.tickets.filter(t => sup.filter === "all" || t.status === sup.filter) : sup.tickets.filter(t => t.user_id === uid());
+  if (!l.length) return `<p class="muted">${adm ? "No requests here." : "You haven’t sent any requests yet."}</p>`;
+  return l.map(t => `<button class="item card" style="margin-bottom:8px" data-s5="open" data-id="${t.id}"><div class="t"><b>${esc(t.subject)}<small>${new Date(t.updated_at).toLocaleDateString()}</small></b><span>${adm ? esc(pn(t.user_id)) + " · " : ""}${KIND[t.kind]}</span></div><span class="pill">${stLabel(t)}</span></button>`).join("");
+}
+const supMsgsHtml = () => sup.msgs.map(m => { const out = m.sender_id === uid(); return `<div class="b ${out ? "out" : "in"}">${out ? "" : `<em>${m.staff ? "Shigo Support" : esc(pn(m.sender_id))}</em>`}${esc(m.body)}<small>${new Date(m.created_at).toLocaleDateString()} ${fmtT(m.created_at)}</small></div>`; }).join("");
+function adminPanelOld() {
+  const p = sup.target, b = (a, l, c = "s") => `<button class="btn ${c}" style="padding:8px 12px" data-s5="mod" data-id="${a}">${l}</button>`;
+  const st = p ? `${esc(p.full_name)} (@${esc(p.username)}): ${p.account_status}${p.account_status === "suspended" && p.suspended_until ? " until " + new Date(p.suspended_until).toLocaleDateString() : ""}, ${p.warnings} warning(s)` : "Loading…";
+  return `<div class="card" style="margin-top:12px"><h3>Moderation</h3><p class="muted" style="margin-bottom:10px">Target: ${st}</p><div class="cta">${b("dismiss", "No action")}${b("warn", "Warn")}${b("suspend|1", "Suspend 1d")}${b("suspend|7", "7d")}${b("suspend|30", "30d")}${b("ban", "Ban")}${b("restore", "Restore (new chance)")}</div><div class="cta" style="margin-top:10px">${b("st|in_progress", "In progress")}${b("st|resolved", "Mark resolved", "p")}${b("st|open", "Reopen")}</div></div>`;
+}
+function threadHtml() {
+  const t = sup.tickets.find(x => x.id === sup.sel); if (!t) return `<p class="muted">Loading…</p>`;
+  return `<button class="btn s" data-s5="back" style="margin-bottom:12px">${ic("back")} Back</button><div class="card"><h3>${esc(t.subject)}</h3><p class="muted">${KIND[t.kind]}${t.category ? " · " + esc(t.category) : ""} · ${stLabel(t)}${t.reported_user_id ? " · About " + esc(pn(t.reported_user_id)) : ""}${t.user_id !== uid() ? " · From " + esc(pn(t.user_id)) : ""}</p></div>${noteSup()}<div id="supmsgs" class="msgs" style="max-height:46vh;border-radius:14px;background:var(--surface)">${supMsgsHtml()}</div><div class="comp" style="border-radius:14px;margin-top:8px"><input type="text" id="sm" maxlength="2000" placeholder="Write a reply" aria-label="Reply"><button class="btn p" data-s5="send" aria-label="Send">${ic("send")}</button></div>${admView() ? adminPanel() : ""}`;
+}
+function formHtml() {
+  const f = sup.form, kinds = Object.entries(KIND).map(([k, l]) => `<button class="${f.kind === k ? "on" : ""}" data-s5="kind" data-id="${k}">${l}</button>`).join("");
+  return `<button class="btn s" data-s5="cancel" style="margin-bottom:12px">${ic("back")} Cancel</button><div class="card"><h3>New request</h3>${noteSup()}<div class="seg" style="flex-wrap:wrap;margin-bottom:6px">${kinds}</div>${f.kind === "report_user" ? `<label for="sf-ru">Username to report</label><input id="sf-ru" type="text" autocapitalize="none" value="${esc(f.ru)}"><label for="sf-cat">Category</label><select id="sf-cat">${REPORT_CATS.map(x => `<option ${f.cat === x ? "selected" : ""}>${x}</option>`).join("")}</select>` : ""}<label for="sf-sub">Subject</label><input id="sf-sub" type="text" maxlength="120" value="${esc(f.sub)}"><label for="sf-body">What happened?</label><textarea id="sf-body" maxlength="2000">${esc(f.body)}</textarea><p class="muted" style="font-size:13px;margin-top:8px">Only the Shigo admin can read this.</p><button class="btn p" style="margin-top:14px" data-s5="create">Send</button></div>`;
+}
+function supportInner(restr) {
+  if (sup.form) return formHtml();
+  if (sup.sel) return threadHtml();
+  return `${noteSup()}<button class="btn p" data-s5="new" data-id="${restr ? "appeal" : "complaint"}" style="margin-bottom:14px">${restr ? "Appeal this decision" : "New request"}</button><div id="suplist">${ticketListHtml()}</div>`;
+}
+const viewSupport = () => `<div class="page">${bar("Help &amp; support", themeBtn())}<div id="supbody">${supportInner(false)}</div></div>`;
+function viewAdminOld() {
+  if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo admin.</div></div>`;
+  const seg = [["open", "Open"], ["in_progress", "In progress"], ["resolved", "Resolved"], ["all", "All"]].map(([v, l]) => `<button class="${sup.filter === v ? "on" : ""}" data-s5="filter" data-id="${v}">${l}</button>`).join("");
+  return `<div class="page">${bar("Admin", themeBtn())}<div id="admstats">${statsHtml()}</div><div id="supbody">${noteSup()}${sup.sel ? threadHtml() : `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${seg}</div><div id="suplist">${ticketListHtml()}</div>`}</div></div>`;
+}
+function viewRestricted() {
+  const p = state.profile, ban = p.account_status === "banned";
+  return `<div class="wrap"><header class="top">${logo}<button class="btn s" data-signout>Log out</button></header><div class="authbox" style="max-width:560px"><h2>${ban ? "Your account has been banned" : "Your account is suspended"}</h2><p class="muted">${ban ? "" : "Until " + new Date(p.suspended_until).toLocaleString() + ". "}${p.status_reason ? "Reason: " + esc(p.status_reason) : ""}</p><p style="margin-top:10px">You can’t send messages right now. If you think this is a mistake, you can appeal to Shigo Support below.</p></div><div id="supbody" style="max-width:560px;margin:0 auto">${supportInner(true)}</div></div>`;
+}
+function paintSup() {
+  const set = (id, h) => { const el = document.getElementById(id); if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };
+  set("suplist", ticketListHtml()); set("admstats", statsHtml());
+  const m = document.getElementById("supmsgs");
+  if (m) { const first = !m._s, near = m.scrollHeight - m.scrollTop - m.clientHeight < 80, h = supMsgsHtml(); m._s = 1; if (m._h !== h) { m.innerHTML = h; m._h = h; } if (first || near) m.scrollTop = m.scrollHeight; }
+}
+async function supRefresh() { if (!state.session) return; await loadTickets(); if (sup.sel) await loadSupMsgs(); paintSup(); }
+async function s5act(a, id) {
+  const c = client(), val = i => (document.getElementById(i) || {}).value || ""; sup.note = "";
+  if ((a === "kind" || a === "create") && sup.form) sup.form = { ...sup.form, ru: val("sf-ru") || sup.form.ru, cat: val("sf-cat") || sup.form.cat, sub: val("sf-sub"), body: val("sf-body") };
+  if (a === "new") sup.form = { kind: id || "complaint", ru: "", sub: "", body: "" };
+  else if (a === "kind") sup.form.kind = id;
+  else if (a === "cancel" || a === "back") { sup.form = null; sup.sel = null; sup.msgs = []; }
+  else if (a === "filter") sup.filter = id;
+  else if (a === "create") {
+    const f = sup.form;
+    if (f.sub.trim().length < 3 || !f.body.trim()) sup.note = "Add a subject (3+ characters) and a message.";
+    else if (f.kind === "report_user" && !f.ru.trim()) sup.note = "Enter the username you are reporting.";
+    else {
+      const { data, error } = await c.rpc("create_ticket", { p_kind: f.kind, p_subject: f.sub, p_body: f.body, p_reported: f.kind === "report_user" ? f.ru.replace(/^@/, "") : "", p_category: f.kind === "report_user" ? (f.cat || REPORT_CATS[0]) : "" });
+      if (error) sup.note = /violates check/.test(error.message) ? "Please check your subject and message." : error.message;
+      else { sup.form = null; sup.sel = data; await loadTickets(); await loadSupMsgs(); }
+    }
+  }
+  else if (a === "open") {
+    sup.sel = id; sup.form = null; await loadTickets(); await loadSupMsgs();
+    c.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", uid()).is("read_at", null).filter("payload->>ticket_id", "eq", id).then(() => loadNtf());
+    const t = sup.tickets.find(x => x.id === id);
+    if (t && !restricted()) { const want = isAdmin() && t.user_id !== uid() ? "admin" : "support"; await loadTarget(); if (location.hash !== "#" + want) { location.hash = want; return; } }
+  }
+  else if (a === "send") {
+    const b = val("sm").trim(); if (!b || !sup.sel) return;
+    const { error } = await c.rpc("send_support_message", { p_ticket: sup.sel, p_body: b });
+    if (error) sup.note = error.message;
+    else { await loadTickets(); await loadSupMsgs(); paintSup(); const i = document.getElementById("sm"); if (i) i.value = ""; return; }
+  }
+  else if (a === "mod") {
+    const t = sup.tickets.find(x => x.id === sup.sel); if (!t || !isAdmin()) return;
+    const [act, arg] = id.split("|"), tg = t.reported_user_id || t.user_id;
+    if (act === "st") { const { error } = await c.rpc("admin_set_ticket", { p_ticket: t.id, p_status: arg }); if (error) sup.note = error.message; }
+    else {
+      let reason = ""; if (["warn", "suspend", "ban"].includes(act)) { reason = prompt("Reason (the user will see this):"); if (reason === null) return; }
+      if (!confirm("Confirm: " + act + (arg ? " " + arg + " days" : "") + "?")) return;
+      const { error } = await c.rpc("admin_moderate", { p_target: tg, p_action: act, p_days: arg ? +arg : null, p_reason: reason, p_ticket: t.id });
+      if (error) sup.note = error.message;
+      else { const say = { dismiss: "we reviewed this and no action was needed.", warn: "we reviewed this and issued a warning.", suspend: "we reviewed this and suspended the account for a period.", ban: "we reviewed this and banned the account.", restore: "we reviewed this and restored the account." }[act]; await c.rpc("send_support_message", { p_ticket: t.id, p_body: "Update from Shigo Support: " + say }); }
+    }
+    await loadTickets(); await loadSupMsgs(); await loadTarget();
+  }
+  render();
+}
+function viewAlerts() {
+  const g = {}, tk = {}, notes = [];
+  ntf.list.forEach(n => {
+    const pl = n.payload || {};
+    if (n.type === "support" && pl.ticket_id) { tk[pl.ticket_id] = tk[pl.ticket_id] || { id: pl.ticket_id, at: n.created_at, unread: 0 }; if (!n.read_at) tk[pl.ticket_id].unread++; }
+    else if (n.type === "moderation") notes.push(n);
+    else if (pl.conversation_id) { const k = pl.conversation_id; g[k] = g[k] || { cid: k, sender: pl.sender_id, at: n.created_at, unread: 0 }; if (!n.read_at) g[k].unread++; }
+  });
+  const dot = u => u ? '<i class="ndot"></i>' : "";
+  const chats = Object.values(g).map(x => { const p = ntf.people.find(q => q.id === x.sender), name = p ? p.full_name : "Someone";
+    return `<button class="item card" style="margin-bottom:8px" data-s4="ntf" data-id="${x.cid}">${avatar(name, "", p && p.avatar_url)}<div class="t"><b><span class="nm">${esc(name)}${badges(p)}</span><small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${dot(x.unread)}</button>`; }).join("");
+  const sups = Object.values(tk).map(x => `<button class="item card" style="margin-bottom:8px" data-s5="open" data-id="${x.id}"><div class="t"><b>Shigo Support<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new support message" + (x.unread > 1 ? "s" : "") : "Support conversation"}</span></div>${dot(x.unread)}</button>`).join("");
+  const say = { warn: "You received a warning from the moderators.", suspend: "Your account was suspended.", ban: "Your account was banned.", restore: "Your account was restored.", appeal_approved: "Your appeal was approved.", appeal_rejected: "Your appeal was rejected.", badge_blue: "You received the blue verified badge.", badge_black: "You received the black verified badge.", badge_removed: "Your verified badge was removed." };
+  const mods = notes.map(n => `<div class="card" style="margin-bottom:8px"><b>Account notice</b><p class="muted">${esc(say[n.payload.action] || "Your account was updated.")}${n.payload.reason ? " Reason: " + esc(n.payload.reason) : ""}</p></div>`).join("");
+  const all = mods + sups + chats;
+  return `<div class="page">${bar("Notifications", themeBtn())}${all ? `<button class="btn s" style="margin-bottom:14px" data-s4="ntf-all">Mark all as read</button>${all}` : `<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>New message alerts show up here.</div>`}</div>`;
+}
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "sm") { e.preventDefault(); s5act("send"); } });
+/* ---------- Badges and founder dashboard ---------- */
+const brand = { founder: null };
+async function loadFounder() { try { const { data } = await client().rpc("founder_id"); brand.founder = data || null; } catch (e) {} }
+const SHAPE = "M12 1.8l2.6 1.9 3.2-.1 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.1L12 22.2l-2.6-1.9-3.2.1-1-3.1-2.6-1.9 1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.1z";
+const CHK = '<path d="M8 12.3l2.7 2.7L16.2 9.4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
+const BD = {
+  blue: ["Verified by Shigo Connect", `<svg viewBox="0 0 24 24"><path d="${SHAPE}" fill="#1d9bf0"/>${CHK}</svg>`],
+  black: ["Verified by Shigo Connect (black)", `<svg viewBox="0 0 24 24"><path d="${SHAPE}" fill="#111" stroke="rgba(255,255,255,.6)" stroke-width="1"/>${CHK}</svg>`],
+  gold: ["Founder of Shigo Connect", `<svg viewBox="0 0 24 24"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0a100"/></linearGradient></defs><path d="M12 1.8l8 3v6.4c0 5-3.4 9-8 11-4.6-2-8-6-8-11V4.8z" fill="url(#gg)"/><path d="M12 6.5l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#fff" fill-opacity=".92"/></svg>`],
+  premium: ["Premium member", `<svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#8b5cf6"/><rect x="5" y="19.5" width="14" height="2" rx="1" fill="#8b5cf6"/></svg>`]
+};
+const bd = k => `<span class="bd" role="img" title="${BD[k][0]}" aria-label="${BD[k][0]}">${BD[k][1]}</span>`;
+const badges = p => {   // gold comes only from the founder UUID; blue/black from the database; premium only from premium_until
+  if (!p) return ""; let h = "";
+  if (brand.founder && p.id === brand.founder) h += bd("gold"); else if (p.badge && BD[p.badge]) h += bd(p.badge);
+  if (p.premium_until && new Date(p.premium_until) > new Date()) h += bd("premium");
+  return h;
+};
+const REPORT_CATS = ["Harassment or bullying", "Impersonation", "Spam", "Scam or fraud", "Inappropriate content", "Threats or abuse", "Fake account", "Other violation"];
+const TABKINDS = { inbox: null, reports: ["report_user"], complaints: ["complaint", "other"], appeals: ["appeal"] };
+const ACT = { warn: "Warning", suspend: "Suspension", ban: "Ban", restore: "Account restored", dismiss: "No action taken", badge_blue: "Blue badge awarded", badge_black: "Black badge awarded", badge_removed: "Badge removed", appeal_approved: "Appeal approved", appeal_rejected: "Appeal rejected" };
+const dash = { tab: "overview", q: "", users: [], user: null, hist: [], logs: [], hp: [], verified: [], by: [], stats: null };
+const stBadge = p => p.account_status === "banned" ? "Banned" : p.account_status === "suspended" && new Date(p.suspended_until) > new Date() ? "Suspended" : "Active";
+const actName = a => ACT[a] || (a.startsWith("ticket_") ? "Ticket marked " + a.slice(7).replace("_", " ") : a);
+const dname = (list, id) => { const x = list.find(q => q.id === id); return x ? x.full_name : "Unknown"; };
+async function loadStats() { if (!isAdmin()) return; const { data } = await client().rpc("admin_stats"); dash.stats = data; paintSup(); }
+const statsHtml = () => { const v = k => dash.stats ? dash.stats[k] : "…", row = (l, k) => `<div class="tg"><span>${l}</span><b>${v(k)}</b></div>`;
+  return `<div class="card">${row("Registered users", "users")}${row("Active accounts", "active")}${row("Suspended accounts", "suspended")}${row("Banned accounts", "banned")}${row("Pending reports", "reports")}${row("Open support tickets", "tickets")}${row("Pending appeals", "appeals")}${row("Verified users (blue or black)", "verified")}</div>`; };
+function ticketListHtml() {
+  const adm = admView(); let l = sup.tickets;
+  if (adm) { const ks = TABKINDS[dash.tab]; l = l.filter(t => (!ks || ks.includes(t.kind)) && (sup.filter === "all" || (sup.filter === "open" ? ["open", "in_progress", "waiting_user"].includes(t.status) : t.status === sup.filter))); }
+  else l = l.filter(t => t.user_id === uid());
+  if (!l.length) return `<p class="muted">${adm ? "Nothing here." : "You haven’t sent any requests yet."}</p>`;
+  return l.map(t => `<button class="item card" style="margin-bottom:8px" data-s5="open" data-id="${t.id}"><div class="t"><b><span class="nm">${esc(t.subject)}</span><small>${new Date(t.updated_at).toLocaleDateString()}</small></b><span>${adm ? esc(pn(t.user_id)) + " · " : ""}${KIND[t.kind]}${t.category ? " · " + esc(t.category) : ""}</span></div><span class="pill">${stLabel(t)}</span></button>`).join("");
+}
+function adminPanel() {
+  const p = sup.target, t = sup.tickets.find(x => x.id === sup.sel), b = (a, l, c = "s") => `<button class="btn ${c}" style="padding:8px 12px" data-s6="tmod" data-id="${a}">${l}</button>`;
+  const st = p ? `${esc(p.full_name)} (@${esc(p.username)}): ${stBadge(p).toLowerCase()}${stBadge(p) === "Suspended" ? " until " + new Date(p.suspended_until).toLocaleDateString() : ""}, ${p.warnings} warning(s)` : "Loading…";
+  const appeal = t && t.kind === "appeal" ? `<div class="cta" style="margin:10px 0">${b("appeal_yes", "Approve appeal (restore)", "p")}${b("appeal_no", "Reject appeal")}</div>` : "";
+  return `<div class="card" style="margin-top:12px"><h3>Moderation</h3><p class="muted" style="margin-bottom:10px">Target: ${st}</p>${appeal}<div class="cta">${b("dismiss", "No action")}${b("warn", "Warn")}${b("suspend|1", "1d")}${b("suspend|3", "3d")}${b("suspend|7", "7d")}${b("suspend|14", "14d")}${b("suspend|30", "30d")}${b("suspend|custom", "Custom")}${b("ban", "Ban")}${b("restore", "Restore")}</div><div class="cta" style="margin-top:10px">${b("st|in_progress", "In progress")}${b("st|waiting_user", "Waiting for user")}${b("st|resolved", "Resolved", "p")}${b("st|closed", "Close")}${b("st|open", "Reopen")}</div></div>`;
+}
+const userRow = p => `<button class="item card" style="margin-bottom:8px" data-s6="upick" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b><span class="nm">${esc(p.full_name)}${badges(p)}</span></b><span>@${esc(p.username)}</span></div><span class="pill">${stBadge(p)}</span></button>`;
+function userPanelHtml() {
+  const p = dash.user; if (!p) return "";
+  const b = (a, i, l, c = "s") => `<button class="btn ${c}" style="padding:8px 12px" data-s6="${a}" data-id="${i}">${l}</button>`;
+  const hist = dash.hist.length ? dash.hist.map(h => `<div class="tg"><span>${esc(actName(h.action))}${h.reason ? ` <span class="muted">· ${esc(h.reason)}</span>` : ""}</span><span class="muted" style="font-size:12px">${new Date(h.created_at).toLocaleDateString()}</span></div>`).join("") : `<p class="muted">No moderation history.</p>`;
+  const isF = p.id === brand.founder;
+  return `<button class="btn s" data-s6="uback" style="margin-bottom:12px">${ic("back")} Back</button>${noteSup()}
+  <div class="card" style="text-align:center">${avatar(p.full_name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}${badges(p)}</h3><p class="muted">@${esc(p.username)}</p><p class="muted" style="font-size:13px;margin-top:6px">Status: ${stBadge(p)}${p.status_reason ? " · " + esc(p.status_reason) : ""} · ${p.warnings} warning(s) · Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>
+  ${isF ? `<div class="card"><p class="muted">This is the founder account. It cannot be moderated and its golden badge is permanent.</p></div>` : `<div class="card"><h3>Verification</h3><div class="cta">${b("ubadge", "blue", "Blue badge")}${b("ubadge", "black", "Black badge")}${b("ubadge", "none", "Remove badge")}</div></div>
+  <div class="card"><h3>Moderation</h3><div class="cta">${b("umod", "warn", "Warn")}${b("umod", "suspend|1", "1d")}${b("umod", "suspend|3", "3d")}${b("umod", "suspend|7", "7d")}${b("umod", "suspend|14", "14d")}${b("umod", "suspend|30", "30d")}${b("umod", "suspend|custom", "Custom")}${b("umod", "ban", "Ban")}${b("umod", "restore", "Restore")}</div></div>`}
+  <div class="card"><h3>History</h3>${hist}</div>`;
+}
+const usersHtml = () => dash.user ? userPanelHtml() : `<div style="display:flex;gap:8px;margin-bottom:14px"><input type="text" id="dq" style="flex:1;min-width:0" placeholder="Search name or username" value="${esc(dash.q)}" aria-label="Search users"><button class="btn p" data-s6="usearch">Search</button></div>${noteSup()}${dash.users.length ? dash.users.map(userRow).join("") : `<p class="muted">Search to find an account.</p>`}`;
+const verifiedHtml = () => `<p class="muted" style="margin-bottom:12px">The golden founder badge is permanently tied to the founder account and cannot be awarded. To award or remove a blue or black badge, find the person under Users.</p>${dash.verified.length ? dash.verified.map(p => `<button class="item card" style="margin-bottom:8px" data-s6="upick" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b><span class="nm">${esc(p.full_name)}${badges(p)}</span></b><span>@${esc(p.username)} · ${p.badge} · ${p.badge_awarded_at ? new Date(p.badge_awarded_at).toLocaleDateString() : ""} by ${esc(dname(dash.by, p.badge_awarded_by))}</span></div></button>`).join("") : `<p class="muted">No verified users yet.</p>`}`;
+const historyHtml = () => dash.logs.length ? dash.logs.map(l => `<div class="card" style="margin-bottom:8px"><b>${esc(actName(l.action))}</b><p class="muted" style="font-size:13px">${esc(dname(dash.hp, l.target_id))} · by ${esc(dname(dash.hp, l.admin_id))} · ${new Date(l.created_at).toLocaleString()}${l.reason ? "<br>" + esc(l.reason) : ""}</p></div>`).join("") : `<p class="muted">No administrative actions yet.</p>`;
+function dashBody() {
+  const t = dash.tab;
+  if (t in TABKINDS) { const seg = [["open", "Open"], ["resolved", "Resolved"], ["closed", "Closed"], ["all", "All"]].map(([v, l]) => `<button class="${sup.filter === v ? "on" : ""}" data-s5="filter" data-id="${v}">${l}</button>`).join(""); return noteSup() + (sup.sel ? threadHtml() : `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${seg}</div><div id="suplist">${ticketListHtml()}</div>`); }
+  if (t === "overview") return `<div id="admstats">${statsHtml()}</div>`;
+  if (t === "users") return usersHtml();
+  return t === "verified" ? verifiedHtml() : historyHtml();
+}
+function viewAdmin() {
+  if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo founder.</div></div>`;
+  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["users", "Users"], ["verified", "Verified"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
+  return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
+}
+async function loadUser(id) {
+  const c = client(), [p, h] = await Promise.all([c.from("profiles").select(cols + ",account_status,suspended_until,status_reason,warnings,badge_awarded_at").eq("id", id).maybeSingle(), c.from("moderation_log").select("id,admin_id,action,reason,created_at").eq("target_id", id).order("created_at", { ascending: false }).limit(20)]);
+  dash.user = p.data; dash.hist = h.data || []; dash.tab = "users";
+}
+async function loadVerified() {
+  const { data } = await client().from("profiles").select(cols + ",badge_awarded_at,badge_awarded_by").not("badge", "is", null).order("badge_awarded_at", { ascending: false }).limit(100);
+  dash.verified = data || []; dash.by = await peopleByIds([...new Set(dash.verified.map(x => x.badge_awarded_by).filter(Boolean))]);
+}
+async function loadHistory() {
+  const { data } = await client().from("moderation_log").select("id,admin_id,target_id,action,reason,created_at").order("created_at", { ascending: false }).limit(60);
+  dash.logs = data || []; dash.hp = await peopleByIds([...new Set(dash.logs.flatMap(l => [l.admin_id, l.target_id]).filter(Boolean))]);
+}
+async function doModerate(tg, act, arg, ticket) {
+  let days = null;
+  if (act === "suspend") { if (arg === "custom") { days = parseInt(prompt("Number of days (1 to 365):"), 10); if (!(days >= 1 && days <= 365)) return "Cancelled."; } else days = +arg; }
+  let reason = ""; if (["warn", "suspend", "ban"].includes(act)) { reason = prompt("Reason (the user will see this):"); if (reason === null) return "Cancelled."; }
+  if (!confirm("Confirm: " + act + (days ? " for " + days + " days" : "") + "?")) return "Cancelled.";
+  const { error } = await client().rpc("admin_moderate", { p_target: tg, p_action: act, p_days: days, p_reason: reason, p_ticket: ticket || null });
+  return error ? error.message : "Done: " + act + ".";
+}
+async function s6act(a, id) {
+  const c = client(); sup.note = "";
+  if (!isAdmin()) return;
+  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); }
+  else if (a === "usearch") {
+    dash.q = (document.getElementById("dq") || {}).value || ""; const q = dash.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
+    if (q.length < 2) sup.note = "Type at least 2 characters.";
+    else { const { data, error } = await c.from("profiles").select(cols + ",account_status,suspended_until").or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).limit(30); dash.users = data || []; if (error) sup.note = error.message; }
+  }
+  else if (a === "upick") await loadUser(id);
+  else if (a === "uback") dash.user = null;
+  else if (a === "ubadge") {
+    const reason = prompt("Reason (recorded in the history):"); if (reason === null) return;
+    const { error } = await c.rpc("admin_set_badge", { p_target: dash.user.id, p_badge: id === "none" ? null : id, p_reason: reason });
+    sup.note = error ? error.message : "Badge updated."; await loadUser(dash.user.id);
+  }
+  else if (a === "umod") { const [act, arg] = id.split("|"); sup.note = await doModerate(dash.user.id, act, arg, null); await loadUser(dash.user.id); }
+  else if (a === "tmod") {
+    const t = sup.tickets.find(x => x.id === sup.sel); if (!t) return;
+    const [act, arg] = id.split("|"), tg = t.reported_user_id || t.user_id;
+    if (act === "st") { const { error } = await c.rpc("admin_set_ticket", { p_ticket: t.id, p_status: arg }); if (error) sup.note = error.message; }
+    else if (act === "appeal_yes" || act === "appeal_no") {
+      const note = prompt("Message to the user (optional):"); if (note === null) return;
+      if (!confirm(act === "appeal_yes" ? "Approve this appeal and restore the account?" : "Reject this appeal?")) return;
+      const { error } = await c.rpc("admin_decide_appeal", { p_ticket: t.id, p_approve: act === "appeal_yes", p_note: note }); if (error) sup.note = error.message;
+    } else {
+      sup.note = await doModerate(tg, act, arg, t.id);
+      if (/^Done/.test(sup.note) && tg !== t.user_id) { const say = { dismiss: "we reviewed this and no action was needed.", warn: "we reviewed this and issued a warning.", suspend: "we reviewed this and suspended the account for a period.", ban: "we reviewed this and banned the account.", restore: "we reviewed this and restored the account." }[act]; await c.rpc("send_support_message", { p_ticket: t.id, p_body: "Update from Shigo Support: " + say }); }
+    }
+    await loadTickets(); await loadSupMsgs(); await loadTarget();
+  }
+  render();
+}
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "dq") s6act("usearch"); });
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
