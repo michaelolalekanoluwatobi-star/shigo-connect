@@ -370,7 +370,7 @@ function viewWelcome() {
     <div><b>Open to everyone</b><span class="muted">Anyone can register. No invitations needed.</span></div>
   </section>
   <section class="founder" aria-label="Founder"><div class="av lg" style="background:linear-gradient(135deg,#2f5bff,#18c3a5);width:64px;height:64px;font-size:22px">MO</div><div><b>Michael Olalekan</b><span>Founder &amp; CEO, Shigo Connect</span><a class="lnk" href="/founder" style="display:block;margin-top:4px">Meet the founder</a></div></section>
-  <p class="note">Accounts are live. Private messaging is live between registered accounts. The sample people and messages in the preview are demonstrations only.</p>
+  <p class="note">Accounts are live. Private messaging is live between registered accounts. The sample people and messages in the preview are demonstrations only.<br><a class="lnk" href="/privacy">Privacy Policy</a> · <a class="lnk" href="/terms">Terms of Use</a></p>
 </div>`;
 }
 
@@ -387,7 +387,7 @@ function viewAuth(mode) {
     <label for="f-pw">Password</label><input id="f-pw" type="password" autocomplete="${reg ? "new-password" : "current-password"}"><div class="err" data-e="pw"></div>
     ${reg ? `<label for="f-pw2">Confirm password</label><input id="f-pw2" type="password" autocomplete="new-password"><div class="err" data-e="pw2"></div>`
     : `<div class="row"><input type="checkbox" id="f-rem"><label for="f-rem" style="margin:0;font-weight:500">Remember me</label><span class="sp"></span><button type="button" class="lnk" data-forgot>Forgot password?</button></div>`}
-    <button class="btn p" style="width:100%;margin-top:20px" type="submit">${reg ? "Create account" : "Log in"}</button>
+    ${reg ? '<p class="muted" style="font-size:13px;margin-top:14px">By creating an account you agree to our <a class="lnk" href="/terms">Terms</a> and <a class="lnk" href="/privacy">Privacy Policy</a>.</p>' : ""}<button class="btn p" style="width:100%;margin-top:20px" type="submit">${reg ? "Create account" : "Log in"}</button>
     <div id="authmsg"></div>
     <p class="row muted" style="justify-content:center">${reg ? "Already have an account?" : "New here?"} <button type="button" class="lnk" data-go="${reg ? "login" : "register"}">${reg ? "Log in" : "Create an account"}</button></p>
     <p class="row" style="justify-content:center"><button type="button" class="lnk" data-go="welcome">Back to home</button></p>
@@ -476,7 +476,7 @@ document.addEventListener("click", e => {
   else if (d.s6) s6act(d.s6, d.id);
   else if (d.s7) s7act(d.s7, d.id);
   else if ("forgot" in d) doForgot();
-  else if ("signout" in d) { authService.signOut(); }
+  else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
 document.addEventListener("input", e => {
   if (e.target.id === "q") { state.q = e.target.value; document.getElementById("items").innerHTML = chatList(); }
@@ -522,7 +522,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await loadUpdates(); render(); startRealtime(); hideSplash(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -644,7 +644,7 @@ function viewPrefs() {
   <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">“Show when I’m online” is live now. “Last seen” will take effect in a later update.</p></div>
   <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
-  ${notifCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
+  ${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
   if (r === "support") return viewSupport();
@@ -801,6 +801,33 @@ async function s4act(a, id) {
     if (mine) { chat.react[mid] = cur.filter(r => !(r.user_id === me && r.emoji === em)); paintThread(false); await client().from("message_reactions").delete().eq("message_id", mid).eq("user_id", me).eq("emoji", em); }
     else { chat.react[mid] = cur.concat([{ message_id: mid, user_id: me, emoji: em }]); paintThread(false); const { error } = await client().from("message_reactions").insert({ message_id: mid, user_id: me, emoji: em }); if (error) { await fetchReact(); paintThread(false); } }
   }
+  else if (a === "notif-test") {
+    push.status = "Sending test…"; render();
+    try {
+      const tok = (await client().auth.getSession()).data.session.access_token;
+      const r = await fetch(config.supabaseUrl + "/functions/v1/shigo", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok, apikey: config.supabaseAnonKey }, body: JSON.stringify({ action: "test" }) });
+      const j = await r.json();
+      push.status = !r.ok ? "Test failed: " + (j.error || r.status) : j.devices === 0 ? "No device is registered yet. Turn notifications off and on again." : `Test sent to ${j.sent} of ${j.devices} device(s)${j.failed ? ", " + j.failed + " failed" : ""}.`;
+    } catch (e) { push.status = "The notification server isn’t set up yet."; }
+    render();
+  }
+  else if (a === "pw") {
+    const a1 = (document.getElementById("cp1") || {}).value || "", a2 = (document.getElementById("cp2") || {}).value || "";
+    if (a1.length < 8) s3.note = "Use at least 8 characters."; else if (a1 !== a2) s3.note = "The passwords don’t match.";
+    else { const r = await authService.updatePassword(a1); s3.note = r.ok ? "Password changed." : r.error; }
+    render();
+  }
+  else if (a === "delacct") {
+    if (!confirm("Delete your account? Your profile, messages and photos will be removed permanently.")) return;
+    if (prompt("Type DELETE to confirm:") !== "DELETE") return;
+    try {
+      const tok = (await client().auth.getSession()).data.session.access_token;
+      const r = await fetch(config.supabaseUrl + "/functions/v1/shigo", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok, apikey: config.supabaseAnonKey }, body: JSON.stringify({ action: "delete-account" }) });
+      const j = await r.json();
+      if (!r.ok) { s3.note = j.error || "Couldn’t delete the account."; return render(); }
+      await removePush(); await authService.signOut(); location.hash = "welcome"; setTimeout(() => flash("Account deleted", "Your account has been removed."), 600);
+    } catch (e) { s3.note = "The server isn’t set up yet, so the account was not deleted."; render(); }
+  }
   else if (a === "older") { chat.limit += 50; await fetchActive(); paintThread(false); }
   else if (a === "ntf") { await loadConvos(); chat.active = id; state.open = true; chat.sel = chat.replyTo = chat.editing = null; chat.limit = 50; chat.loaded = true; joinTyping(id); await fetchActive(); go("chats"); }
   else if (a === "ntf-all") { await client().from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", uid()).is("read_at", null); await loadNtf(); render(); }
@@ -809,7 +836,7 @@ async function s4act(a, id) {
     if (on) { let pm = Notification.permission; if (pm === "default") pm = await Notification.requestPermission(); on = pm === "granted"; }
     await client().from("user_settings").update({ notifications_enabled: on }).eq("user_id", uid());
     s3.settings = { ...(s3.settings || {}), notifications_enabled: on };
-    if (on) notify("Notifications are on", "You’ll see alerts for new messages.", "welcome");
+    if (on) { push.status = await ensurePush(); notify("Notifications are on", "You’ll see alerts for new messages.", "welcome"); } else removePush();
     render();
   }
 }
@@ -940,7 +967,7 @@ function onMsgEvent(p) {   // fast path: show the new message straight from the 
   }
   refreshSoon();
 }
-const aboutCard = () => `<div class="card"><h3>About Shigo Connect</h3><p class="muted">Founded by <b style="color:var(--text)">Michael Olalekan</b>, Founder &amp; CEO.</p></div>`;
+const aboutCard = () => `<div class="card"><h3>About Shigo Connect</h3><p class="muted">Founded by <b style="color:var(--text)">Michael Olalekan</b>, Founder &amp; CEO.</p><p style="margin-top:8px"><a class="lnk" href="/privacy">Privacy Policy</a> · <a class="lnk" href="/terms">Terms of Use</a></p></div>`;
 const splashStart = Date.now();
 let splashDone = false;
 function hideSplash() {
@@ -954,9 +981,9 @@ function notifCard() {
   let msg, btn = "";
   if (!sup) msg = "This browser can’t show notifications. On iPhone, tap Share, then Add to Home Screen, and open Shigo Connect from your Home Screen. Then come back here.";
   else if (perm === "denied") msg = "Notifications are blocked. Allow them for this site in your browser or phone settings.";
-  else if (on) { msg = "On. You’ll be alerted about new messages while the app is open or running in the background."; btn = `<button class="btn s" data-s4="notif-off">Turn off</button>`; }
+  else if (on) { msg = "On. You’ll be alerted about new messages while the app is open or running in the background."; btn = `<button class="btn s" data-s4="notif-off">Turn off</button> <button class="btn p" data-s4="notif-test">Send test</button>`; }
   else { msg = "Get alerted when someone messages you."; btn = `<button class="btn p" data-s4="notif-on">Turn on notifications</button>`; }
-  return `<div class="card"><h3>Notifications</h3><p class="muted" style="margin-bottom:12px">${msg}</p>${btn}<p class="muted" style="font-size:13px;margin-top:10px">Alerts when the app is fully closed need a push server. That is the next update.<br>Live updates: ${rt.status === "SUBSCRIBED" ? "connected" : "not connected (" + (rt.status || "starting") + ")"}</p></div>`;
+  return `<div class="card"><h3>Notifications</h3><p class="muted" style="margin-bottom:12px">${msg}</p>${btn}<p class="muted" style="font-size:13px;margin-top:10px">Background alerts: ${pushText()}<br>Live updates: ${rt.status === "SUBSCRIBED" ? "connected" : "not connected (" + (rt.status || "starting") + ")"}</p></div>`;
 }
 document.addEventListener("focusin", e => { if (e.target.matches("input,textarea")) document.body.classList.add("kbd"); });
 document.addEventListener("focusout", () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea")) document.body.classList.remove("kbd"); }, 150));
@@ -1347,6 +1374,26 @@ function flash(title, body) {
   clearTimeout(t._h); t._h = setTimeout(() => { t.className = ""; }, 7000);
 }
 if (linkError) setTimeout(() => flash("Link problem", linkError), 1300);
+/* ---------- Push notifications, password and account deletion ---------- */
+const push = { status: "" };
+const pushText = () => ({ "": "not checked yet", ok: "on for this device", unsupported: "not supported in this browser", off: "turn notifications on first", nofunction: "the notification server isn’t set up yet", nokey: "the notification server isn’t ready" }[push.status] || push.status);
+const urlB64 = b => { const r = atob((b + "=".repeat((4 - b.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+async function ensurePush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "unsupported";
+  if (Notification.permission !== "granted" || !(s3.settings && s3.settings.notifications_enabled)) return "off";
+  let k; try { k = await (await fetch(config.supabaseUrl + "/functions/v1/shigo?action=key")).json(); } catch (e) { return "nofunction"; }
+  if (!k || !k.key) return "nokey";
+  try {
+    const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(k.key) });
+    const j = sub.toJSON(), { error } = await client().rpc("save_push_subscription", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+    return error ? "Couldn’t save: " + error.message : "ok";
+  } catch (e) { return "Couldn’t turn on: " + (e.message || "error"); }
+}
+async function removePush() {
+  try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) { await client().rpc("remove_push_subscription", { p_endpoint: sub.endpoint }); await sub.unsubscribe(); } push.status = ""; } catch (e) {}
+}
+const securityCard = () => `<div class="card"><h3>Account security</h3><label for="cp1">New password</label><input id="cp1" type="password" autocomplete="new-password"><label for="cp2">Confirm new password</label><input id="cp2" type="password" autocomplete="new-password"><button class="btn s" style="margin-top:12px" data-s4="pw">Change password</button><p class="muted" style="font-size:13px;margin:16px 0 8px">Deleting your account permanently removes your profile, messages and photos.</p><button class="btn s" style="color:#e5484d" data-s4="delacct">Delete my account</button></div>`;
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
