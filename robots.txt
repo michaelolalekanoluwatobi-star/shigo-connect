@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shigo-connect.pages.dev/sitemap.xml
