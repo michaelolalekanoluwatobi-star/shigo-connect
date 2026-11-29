@@ -522,7 +522,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await loadUpdates(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await loadUpdates(); render(); startRealtime(); hideSplash(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -1337,6 +1337,16 @@ async function s7act(a, id) {
   else if (a === "del") { if (!confirm("Delete this update for everyone?")) return; const { error } = await client().rpc("admin_delete_update", { p_id: id }); if (error) sup.note = error.message; await loadUpdates(); }
   render();
 }
+/* ---------- Email link results (verified / expired) ---------- */
+let verifiedLink = /[#&]type=(signup|email|invite)/.test(location.hash) && /access_token=/.test(location.hash);
+const linkError = /error_code=otp_expired/.test(location.hash) ? "This link has expired. Please log in. If you can’t, register again to get a new link." : /[#&]error=/.test(location.hash) ? "That link isn’t valid anymore. Please log in, or try again." : "";
+if (linkError) history.replaceState(null, "", location.pathname + location.search);
+function flash(title, body) {
+  let t = document.getElementById("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
+  t.innerHTML = `<button type="button"><b>${esc(title)}</b><span style="white-space:normal">${esc(body)}</span></button>`; t.className = "show";
+  clearTimeout(t._h); t._h = setTimeout(() => { t.className = ""; }, 7000);
+}
+if (linkError) setTimeout(() => flash("Link problem", linkError), 1300);
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
