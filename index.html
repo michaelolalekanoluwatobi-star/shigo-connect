@@ -480,6 +480,7 @@ document.addEventListener("click", e => {
   else if (d.s6) s6act(d.s6, d.id);
   else if (d.s7) s7act(d.s7, d.id);
   else if (d.s8) s8act(d.s8, d.id);
+  else if (d.s9) s9act(d.s9, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -1245,7 +1246,7 @@ const badges = p => {   // gold comes only from the founder UUID; blue/black fro
 };
 const REPORT_CATS = ["Harassment or bullying", "Impersonation", "Spam", "Scam or fraud", "Inappropriate content", "Threats or abuse", "Fake account", "Other violation"];
 const TABKINDS = { inbox: null, reports: ["report_user"], complaints: ["complaint", "other"], appeals: ["appeal"] };
-const ACT = { warn: "Warning", suspend: "Suspension", ban: "Ban", restore: "Account restored", dismiss: "No action taken", badge_blue: "Blue badge awarded", badge_black: "Black badge awarded", badge_removed: "Badge removed", appeal_approved: "Appeal approved", appeal_rejected: "Appeal rejected", update_posted: "Update posted", update_deleted: "Update deleted", ceo_message: "CEO message sent" };
+const ACT = { warn: "Warning", suspend: "Suspension", ban: "Ban", restore: "Account restored", dismiss: "No action taken", badge_blue: "Blue badge awarded", badge_black: "Black badge awarded", badge_removed: "Badge removed", appeal_approved: "Appeal approved", appeal_rejected: "Appeal rejected", update_posted: "Update posted", update_deleted: "Update deleted", ceo_message: "CEO message sent", booster_set: "Group Booster set", booster_reset: "Group Booster reset" };
 const dash = { tab: "overview", q: "", users: [], user: null, hist: [], logs: [], hp: [], verified: [], by: [], stats: null };
 const stBadge = p => p.account_status === "banned" ? "Banned" : p.account_status === "suspended" && new Date(p.suspended_until) > new Date() ? "Suspended" : "Active";
 const actName = a => ACT[a] || (a.startsWith("ticket_") ? "Ticket marked " + a.slice(7).replace("_", " ") : a);
@@ -1287,11 +1288,12 @@ function dashBody() {
   if (t === "overview") return `<div id="admstats">${statsHtml()}</div>`;
   if (t === "users") return usersHtml();
   if (t === "updates") return updatesAdminHtml();
+  if (t === "booster") return boosterHtml();
   return t === "verified" ? verifiedHtml() : historyHtml();
 }
 function viewAdmin() {
   if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo founder.</div></div>`;
-  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
+  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
   return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
 }
 async function loadUser(id) {
@@ -1317,7 +1319,7 @@ async function doModerate(tg, act, arg, ticket) {
 async function s6act(a, id) {
   const c = client(); sup.note = "";
   if (!isAdmin()) return;
-  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); }
+  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); }
   else if (a === "usearch") {
     dash.q = (document.getElementById("dq") || {}).value || ""; const q = dash.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
     if (q.length < 2) sup.note = "Type at least 2 characters.";
@@ -1492,7 +1494,7 @@ const FOUNDER_IMG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQD
 /* ---------- Public groups and communities ---------- */
 const GCATS = ["Community", "Faith", "Education", "Business", "Sports", "Entertainment", "Technology", "Family", "Other"];
 const gmode = m => m === "announce" ? "Announcements only" : "Everyone can chat";
-const gsel = "id,conversation_id,name,avatar_url,description,category,mode,members_visibility,status,created_at,group_counts(member_count)";
+const gsel = "id,conversation_id,name,avatar_url,description,category,mode,members_visibility,status,created_at,group_counts(member_count),group_boost(displayed_count)";
 const grp = { tab: "discover", q: "", cat: "All", list: [], mine: [], mineIds: null, loaded: false, view: null, members: null, settings: false, edit: null, form: null, note: "", deep: null };
 const cnt = g => { const c = g && g.group_counts; return Array.isArray(c) ? (c[0] ? c[0].member_count : 0) : (c ? c.member_count : 0); };
 const plural = n => n + " member" + (n === 1 ? "" : "s");
@@ -1520,7 +1522,7 @@ async function fetchGroup(id) { const { data } = await client().from("groups").s
 async function loadMembers() { const { data, error } = await client().rpc("group_members_list", { p_gid: grp.view.id }); if (error) { grp.note = error.message; grp.members = null; } else grp.members = data; }
 function groupCard(g) {
   const joined = grp.mineIds && grp.mineIds.has(g.id), n = cnt(g);
-  return `<div class="card" style="margin-bottom:10px;display:flex;gap:12px;align-items:flex-start"><button style="flex:none" data-s8="view" data-id="${g.id}" aria-label="Open ${esc(g.name)}">${avatar(g.name, "", g.avatar_url)}</button><div style="flex:1;min-width:0"><button data-s8="view" data-id="${g.id}" style="text-align:left;font-weight:800">${esc(g.name)}</button><div class="muted" style="font-size:13px">${plural(n)} · ${esc(g.category)}</div><p style="font-size:14px;margin:4px 0 8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(g.description || "No description yet.")}</p><span class="pill">${gmode(g.mode)}</span></div>${joined ? `<button class="btn s" style="padding:8px 14px" data-s8="chat" data-id="${g.id}">Open</button>` : `<button class="btn p" style="padding:8px 14px" data-s8="join" data-id="${g.id}">Join</button>`}</div>`;
+  return `<div class="card" style="margin-bottom:10px;display:flex;gap:12px;align-items:flex-start"><button style="flex:none" data-s8="view" data-id="${g.id}" aria-label="Open ${esc(g.name)}">${avatar(g.name, "", g.avatar_url)}</button><div style="flex:1;min-width:0"><button data-s8="view" data-id="${g.id}" style="text-align:left;font-weight:800">${esc(g.name)}</button><div class="muted" style="font-size:13px">${plural(n)} · ${esc(g.category)}</div>${boostLine(g) ? `<div class="muted" style="font-size:12px">${boostLine(g)}</div>` : ""}<p style="font-size:14px;margin:4px 0 8px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(g.description || "No description yet.")}</p><span class="pill">${gmode(g.mode)}</span></div>${joined ? `<button class="btn s" style="padding:8px 14px" data-s8="chat" data-id="${g.id}">Open</button>` : `<button class="btn p" style="padding:8px 14px" data-s8="join" data-id="${g.id}">Join</button>`}</div>`;
 }
 const grpListHtml = () => !grp.loaded ? `<p class="muted">Loading groups…</p>` : grp.list.length ? grp.list.map(groupCard).join("") : `<div class="card empty" style="margin:0 auto"><h3>No groups found</h3>Try another search, or start the first one with New group.</div>`;
 const grpMineHtml = () => !grp.loaded ? `<p class="muted">Loading…</p>` : grp.mine.length ? grp.mine.map(groupCard).join("") : `<div class="card empty" style="margin:0 auto"><h3>You haven’t joined any groups</h3>Find a community in Discover, or create your own.</div>`;
@@ -1551,7 +1553,7 @@ function groupSettingsHtml(g, role) {
 function groupPageHtml() {
   const g = grp.view, role = grp.mineIds && grp.mineIds.get(g.id), staff = ["owner", "admin", "moderator"].includes(role), adm = ["owner", "admin"].includes(role), b = (a, l, c = "s") => `<button class="btn ${c}" data-s8="${a}" data-id="${g.id}">${l}</button>`;
   return `<div class="page">${bar("Group", themeBtn())}<button class="btn s" data-s8="back" style="margin-bottom:12px">${ic("back")} Back</button>${noteG()}
-  <div class="card" style="text-align:center">${avatar(g.name, "lg", g.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(g.name)}</h3><p class="muted" id="gcount">${plural(cnt(g))} · ${esc(g.category)}</p><p style="margin:8px 0"><span class="pill">${gmode(g.mode)}</span></p><p style="margin-top:8px;white-space:pre-wrap">${esc(g.description || "No description yet.")}</p><div class="cta" style="justify-content:center;margin-top:14px">${role ? b("chat", g.mode === "announce" ? "Open announcements" : "Open chat", "p") : b("join", "Join group", "p")}${b("link", "Copy invite link")}</div></div>
+  <div class="card" style="text-align:center">${avatar(g.name, "lg", g.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(g.name)}</h3><p class="muted" id="gcount">${plural(cnt(g))} · ${esc(g.category)}</p>${boostOf(g) != null ? `<p class="muted" style="font-size:12px">${boostLine(g)}</p><p class="muted" style="font-size:11.5px;max-width:340px;margin:2px auto">Community reach is an estimate set by Shigo. It is not a count of member accounts. Verified members: ${cnt(g)}.</p>` : ""}<p style="margin:8px 0"><span class="pill">${gmode(g.mode)}</span></p><p style="margin-top:8px;white-space:pre-wrap">${esc(g.description || "No description yet.")}</p><div class="cta" style="justify-content:center;margin-top:14px">${role ? b("chat", g.mode === "announce" ? "Open announcements" : "Open chat", "p") : b("join", "Join group", "p")}${b("link", "Copy invite link")}</div></div>
   <div class="card"><div class="cta">${role && (staff || g.members_visibility === "members") ? b("members", "Members") : ""}${adm ? b("settings", "Group settings") : ""}${role && role !== "owner" ? b("leave", "Leave") : ""}${b("report", "Report group")}</div>${!role ? `<p class="muted" style="font-size:13px;margin-top:10px">The member list is private. Join to take part.</p>` : ""}</div>${grp.members ? membersHtml(g, role) : ""}${grp.settings ? groupSettingsHtml(g, role) : ""}</div>`;
 }
 function viewGroups() {
@@ -1613,6 +1615,51 @@ async function uploadGroupAvatar(f) {
 }
 document.addEventListener("change", e => { if (e.target.id === "gpf" && e.target.files[0]) { uploadGroupAvatar(e.target.files[0]); e.target.value = ""; } });
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "gq") s8act("search"); });
+/* ---------- Group Booster (founder only; enforced by the database) ---------- */
+const bst = { q: "", list: [], sel: null, note: "", loaded: false };
+const boostOf = g => { const b = g && g.group_boost, v = Array.isArray(b) ? (b[0] && b[0].displayed_count) : (b && b.displayed_count); return v == null ? null : v; };
+const boostLine = g => { const v = boostOf(g); return v == null ? "" : "Community reach: " + v.toLocaleString() + " (estimate)"; };
+const bNote = () => bst.note ? `<div class="banner" style="margin:0 0 12px" role="status">${esc(bst.note)}</div>` : "";
+async function loadBoost() {
+  let q = client().from("groups").select(gsel).order("created_at", { ascending: false }).limit(60);
+  const t = bst.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim(); if (t.length >= 2) q = q.ilike("name", `%${t}%`);
+  const { data, error } = await q; bst.list = data || []; bst.loaded = true; if (error) bst.note = error.message;
+  if (bst.sel) bst.sel = bst.list.find(g => g.id === bst.sel.id) || bst.sel;
+}
+function boosterHtml() {
+  if (bst.sel) {
+    const g = bst.sel, v = boostOf(g), a = cnt(g);
+    return `<button class="btn s" data-s9="back" style="margin-bottom:12px">${ic("back")} Back</button>${bNote()}
+    <div class="card" style="text-align:center">${avatar(g.name, "lg", g.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(g.name)}</h3><div class="tg" style="margin-top:10px"><span>Actual members</span><b>${a.toLocaleString()}</b></div><div class="tg"><span>Displayed community reach</span><b>${v == null ? "Not set (shows actual only)" : v.toLocaleString()}</b></div></div>
+    <div class="card"><h3>Set the displayed community reach</h3><p class="muted" style="font-size:13px;margin:4px 0 8px">Members see it as “Community reach (estimate)” next to the real member count. It never adds members or accounts.</p><label for="bn">Displayed number</label><input id="bn" type="number" min="0" max="10000000" inputmode="numeric" value="${v == null ? a : v}"><div class="cta" style="margin-top:10px">${["-50", "-10", "+10", "+50", "+100"].map(x => `<button class="btn s" style="padding:8px 12px" data-s9="step" data-id="${x}">${x}</button>`).join("")}</div><div class="cta" style="margin-top:14px"><button class="btn p" data-s9="apply">Apply</button><button class="btn s" data-s9="reset">Reset to actual</button></div></div>`;
+  }
+  const rows = bst.list.map(g => { const v = boostOf(g); return `<button class="item card" style="margin-bottom:8px" data-s9="pick" data-id="${g.id}">${avatar(g.name, "", g.avatar_url)}<div class="t"><b><span class="nm">${esc(g.name)}</span></b><span>Actual ${cnt(g).toLocaleString()} · Displayed ${v == null ? "same" : v.toLocaleString()}</span></div>${g.status !== "active" ? `<span class="pill">${g.status}</span>` : ""}</button>`; }).join("");
+  return `${bNote()}<div style="display:flex;gap:8px;margin-bottom:14px"><input type="text" id="bq" style="flex:1;min-width:0" placeholder="Search groups by name" value="${esc(bst.q)}" aria-label="Search groups"><button class="btn p" data-s9="search">Search</button></div>${!bst.loaded ? `<p class="muted">Loading…</p>` : rows || `<p class="muted">No groups found.</p>`}`;
+}
+async function s9act(a, id) {
+  if (!isAdmin()) return;
+  const c = client(), val = i => (document.getElementById(i) || {}).value || ""; bst.note = "";
+  if (a === "search") { bst.q = val("bq"); await loadBoost(); }
+  else if (a === "pick") bst.sel = bst.list.find(g => g.id === id) || null;
+  else if (a === "back") { bst.sel = null; await loadBoost(); }
+  else if (a === "step") { const el = document.getElementById("bn"); if (el) el.value = Math.max(0, (parseInt(el.value, 10) || 0) + parseInt(id, 10)); return; }
+  else if (a === "apply") {
+    const n = parseInt(val("bn"), 10), g = bst.sel;
+    if (!g || !(n >= 0) || n > 10000000) bst.note = "Enter a number from 0 to 10,000,000.";
+    else {
+      if (!confirm(`Set the displayed community reach of “${g.name}” to ${n.toLocaleString()}?\n\nActual members: ${cnt(g).toLocaleString()}. Members will see it labelled as an estimate.`)) return;
+      const { error } = await c.rpc("admin_set_group_boost", { p_gid: g.id, p_count: n, p_reason: "" });
+      if (error) bst.note = error.message; else { await loadBoost(); flash("Group Booster saved", "Displayed community reach: " + n.toLocaleString()); }
+    }
+  }
+  else if (a === "reset") {
+    const g = bst.sel; if (!g || !confirm(`Reset “${g.name}” to its actual member count?`)) return;
+    const { error } = await c.rpc("admin_reset_group_boost", { p_gid: g.id });
+    if (error) bst.note = error.message; else { await loadBoost(); flash("Reset", "Only the real member count is shown now."); }
+  }
+  render();
+}
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "bq") s9act("search"); });
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
