@@ -428,6 +428,7 @@ document.addEventListener("click", e => {
   else if (d.s4) s4act(d.s4, d.id);
   else if (d.s5) s5act(d.s5, d.id);
   else if (d.s6) s6act(d.s6, d.id);
+  else if (d.s7) s7act(d.s7, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { authService.signOut(); }
 });
@@ -475,7 +476,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await loadUpdates(); render(); startRealtime(); hideSplash(); }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -522,7 +523,7 @@ const cols = "id,full_name,username,bio,created_at,avatar_url,badge,premium_unti
 async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
 async function loadS3() {
   const c = client(), me = uid();
-  const [a, b, s] = await Promise.all([c.from("contacts").select("contact_id").eq("owner_id", me), c.from("blocked_users").select("blocked_id").eq("blocker_id", me), c.from("user_settings").select("show_online,show_last_seen,notifications_enabled").eq("user_id", me).maybeSingle()]);
+  const [a, b, s] = await Promise.all([c.from("contacts").select("contact_id").eq("owner_id", me), c.from("blocked_users").select("blocked_id").eq("blocker_id", me), c.from("user_settings").select("show_online,show_last_seen,notifications_enabled,updates_seen_at").eq("user_id", me).maybeSingle()]);
   s3.contacts = await peopleByIds((a.data || []).map(x => x.contact_id));
   s3.blocked = await peopleByIds((b.data || []).map(x => x.blocked_id));
   s3.settings = s.data;
@@ -629,7 +630,7 @@ async function loadConvos() {
   chat.recent = ms || []; await syncAcks();
 }
 async function fetchActive() {
-  const cid = chat.active; if (!cid) return;
+  const cid = chat.active; if (!cid || cid === "updates") return;
   const { data, error } = await client().from("messages").select(mcols).eq("conversation_id", cid).order("created_at", { ascending: false }).limit(chat.limit + 1);
   if (error || !data || cid !== chat.active) return;
   chat.more = data.length > chat.limit; chat.msgs = data.slice(0, chat.limit).reverse();
@@ -641,7 +642,7 @@ function listHtml() {
     const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
     return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}<div class="t"><b><span class="nm">${esc(c.other.full_name)}${badges(c.other)}</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
   }).join("");
-  return rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`;
+  return updRow(q) + (rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`);
 }
 function msgsHtml(c) {
   if (chat.shownFor !== c.id) { chat.shown = new Set(); chat.shownFor = c.id; }
@@ -668,6 +669,7 @@ function rbarHtml() {
   return t ? `<div class="hint" style="padding:8px 12px;border-top:1px solid var(--line)">${t} <button class="lnk" data-s4="cancel">Cancel</button></div>` : "";
 }
 function paneHtml() {
+  if (chat.active === "updates") return updPaneHtml();
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
   return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button>${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div><div class="comp"><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
@@ -786,6 +788,7 @@ function startRealtime() {
     .on("postgres_changes", { event: "*", schema: "public", table: "message_reactions" }, refreshSoon)
     .on("postgres_changes", { event: "*", schema: "public", table: "support_messages" }, supRefresh)
     .on("postgres_changes", { event: "*", schema: "public", table: "support_tickets" }, supRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "app_updates" }, onUpdateEvent)
     .subscribe(st => { rt.status = st; });
   rt.pres = c.channel("shigo-presence", { config: { presence: { key: uid() } } });
   rt.pres.on("presence", { event: "sync" }, () => { rt.online = new Set(Object.keys(rt.pres.presenceState())); paintSub(); })
@@ -801,7 +804,7 @@ function syncPresence() { if (!rt.pres) return; (!s3.settings || s3.settings.sho
 function refreshSoon() { clearTimeout(rt.debounce); rt.debounce = setTimeout(async () => { await loadConvos(); await fetchActive(); paintList(); paintThread(false); }, 250); }
 function joinTyping(cid) {
   if (rt.typ && sb) { sb.removeChannel(rt.typ); rt.typ = null; }
-  if (!cid || !state.session) return;
+  if (!cid || cid === "updates" || !state.session) return;
   rt.typ = client().channel("typing:" + cid).on("broadcast", { event: "typing" }, ({ payload }) => {
     if (payload && payload.u !== uid()) { rt.typingUntil = Date.now() + 3500; paintSub(); setTimeout(paintSub, 3600); }
   }).subscribe();
@@ -842,7 +845,7 @@ async function markSeen() {   // only when the conversation is actually on scree
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { markSeen(); if (state.session) refreshSoon(); } });
 /* ---------- Instant delivery, notifications, glass UI helpers ---------- */
 const ntf = { list: [], people: [] };
-const unreadTotal = () => Object.values(chat.unread || {}).reduce((a, b) => a + b, 0);
+const unreadTotal = () => Object.values(chat.unread || {}).reduce((a, b) => a + b, 0) + updUnread();
 const badgeVal = r => { const n = r === "chats" ? unreadTotal() : ntf.list.filter(x => !x.read_at).length; return n ? String(n) : ""; };
 function paintBadge() {
   document.querySelectorAll("[data-badge]").forEach(e => { e.textContent = badgeVal(e.dataset.badge); });
@@ -870,7 +873,7 @@ function notify(title, body, tag) {
 }
 function toast(name, body, cid) {
   let t = document.getElementById("toast"); if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
-  t.innerHTML = `<button data-s4="ntf" data-id="${cid}"><b>${esc(name)}</b><span>${esc(body.slice(0, 80))}</span></button>`; t.className = "show";
+  t.innerHTML = `<button ${cid === "updates" ? 'data-s7="open"' : `data-s4="ntf" data-id="${cid}"`}><b>${esc(name)}</b><span>${esc(body.slice(0, 80))}</span></button>`; t.className = "show";
   clearTimeout(t._h); t._h = setTimeout(() => { t.className = ""; }, 4500);
 }
 function onIncoming(m) {
@@ -1127,7 +1130,7 @@ const badges = p => {   // gold comes only from the founder UUID; blue/black fro
 };
 const REPORT_CATS = ["Harassment or bullying", "Impersonation", "Spam", "Scam or fraud", "Inappropriate content", "Threats or abuse", "Fake account", "Other violation"];
 const TABKINDS = { inbox: null, reports: ["report_user"], complaints: ["complaint", "other"], appeals: ["appeal"] };
-const ACT = { warn: "Warning", suspend: "Suspension", ban: "Ban", restore: "Account restored", dismiss: "No action taken", badge_blue: "Blue badge awarded", badge_black: "Black badge awarded", badge_removed: "Badge removed", appeal_approved: "Appeal approved", appeal_rejected: "Appeal rejected" };
+const ACT = { warn: "Warning", suspend: "Suspension", ban: "Ban", restore: "Account restored", dismiss: "No action taken", badge_blue: "Blue badge awarded", badge_black: "Black badge awarded", badge_removed: "Badge removed", appeal_approved: "Appeal approved", appeal_rejected: "Appeal rejected", update_posted: "Update posted", update_deleted: "Update deleted", ceo_message: "CEO message sent" };
 const dash = { tab: "overview", q: "", users: [], user: null, hist: [], logs: [], hp: [], verified: [], by: [], stats: null };
 const stBadge = p => p.account_status === "banned" ? "Banned" : p.account_status === "suspended" && new Date(p.suspended_until) > new Date() ? "Suspended" : "Active";
 const actName = a => ACT[a] || (a.startsWith("ticket_") ? "Ticket marked " + a.slice(7).replace("_", " ") : a);
@@ -1156,7 +1159,7 @@ function userPanelHtml() {
   const isF = p.id === brand.founder;
   return `<button class="btn s" data-s6="uback" style="margin-bottom:12px">${ic("back")} Back</button>${noteSup()}
   <div class="card" style="text-align:center">${avatar(p.full_name, "lg", p.avatar_url)}<h3 style="margin-top:12px;font-size:20px">${esc(p.full_name)}${badges(p)}</h3><p class="muted">@${esc(p.username)}</p><p class="muted" style="font-size:13px;margin-top:6px">Status: ${stBadge(p)}${p.status_reason ? " · " + esc(p.status_reason) : ""} · ${p.warnings} warning(s) · Joined ${new Date(p.created_at).toLocaleDateString()}</p></div>
-  ${isF ? `<div class="card"><p class="muted">This is the founder account. It cannot be moderated and its golden badge is permanent.</p></div>` : `<div class="card"><h3>Verification</h3><div class="cta">${b("ubadge", "blue", "Blue badge")}${b("ubadge", "black", "Black badge")}${b("ubadge", "none", "Remove badge")}</div></div>
+  ${isF ? `<div class="card"><p class="muted">This is the founder account. It cannot be moderated and its golden badge is permanent.</p></div>` : `<div class="card"><h3>Verification</h3><div class="cta">${b("ubadge", "blue", "Blue badge")}${b("ubadge", "black", "Black badge")}${b("ubadge", "none", "Remove badge")}${b("uceo", "x", "Send CEO message")}</div></div>
   <div class="card"><h3>Moderation</h3><div class="cta">${b("umod", "warn", "Warn")}${b("umod", "suspend|1", "1d")}${b("umod", "suspend|3", "3d")}${b("umod", "suspend|7", "7d")}${b("umod", "suspend|14", "14d")}${b("umod", "suspend|30", "30d")}${b("umod", "suspend|custom", "Custom")}${b("umod", "ban", "Ban")}${b("umod", "restore", "Restore")}</div></div>`}
   <div class="card"><h3>History</h3>${hist}</div>`;
 }
@@ -1168,11 +1171,12 @@ function dashBody() {
   if (t in TABKINDS) { const seg = [["open", "Open"], ["resolved", "Resolved"], ["closed", "Closed"], ["all", "All"]].map(([v, l]) => `<button class="${sup.filter === v ? "on" : ""}" data-s5="filter" data-id="${v}">${l}</button>`).join(""); return noteSup() + (sup.sel ? threadHtml() : `<div class="seg" style="margin-bottom:12px;flex-wrap:wrap">${seg}</div><div id="suplist">${ticketListHtml()}</div>`); }
   if (t === "overview") return `<div id="admstats">${statsHtml()}</div>`;
   if (t === "users") return usersHtml();
+  if (t === "updates") return updatesAdminHtml();
   return t === "verified" ? verifiedHtml() : historyHtml();
 }
 function viewAdmin() {
   if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo founder.</div></div>`;
-  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["users", "Users"], ["verified", "Verified"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
+  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
   return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
 }
 async function loadUser(id) {
@@ -1211,6 +1215,10 @@ async function s6act(a, id) {
     const { error } = await c.rpc("admin_set_badge", { p_target: dash.user.id, p_badge: id === "none" ? null : id, p_reason: reason });
     sup.note = error ? error.message : "Badge updated."; await loadUser(dash.user.id);
   }
+  else if (a === "uceo") {
+    const m = prompt("Your personal message to " + dash.user.full_name + " (your name and title are added automatically):"); if (!m || !m.trim()) return;
+    const { error } = await c.rpc("admin_send_ceo_message", { p_target: dash.user.id, p_body: m }); sup.note = error ? error.message : "Message sent from the CEO.";
+  }
   else if (a === "umod") { const [act, arg] = id.split("|"); sup.note = await doModerate(dash.user.id, act, arg, null); await loadUser(dash.user.id); }
   else if (a === "tmod") {
     const t = sup.tickets.find(x => x.id === sup.sel); if (!t) return;
@@ -1229,6 +1237,60 @@ async function s6act(a, id) {
   render();
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "dq") s6act("usearch"); });
+/* ---------- Shigo Updates feed and CEO messages ---------- */
+const upd = { items: [], seen: null, shownSeen: null };
+const updUnread = () => { const seen = new Date(upd.seen || (state.profile && state.profile.created_at) || 0); return upd.items.filter(x => new Date(x.created_at) > seen).length; };
+async function loadUpdates() {
+  if (!state.session) return;
+  const { data } = await client().from("app_updates").select("id,kind,audience_user,title,body,created_by,created_at").or(`audience_user.is.null,audience_user.eq.${uid()}`).order("created_at", { ascending: false }).limit(50);
+  upd.items = data || []; upd.seen = (s3.settings && s3.settings.updates_seen_at) || null; paintList();
+}
+function markUpdSeen() {
+  const now = new Date().toISOString(); upd.seen = now; s3.settings = { ...(s3.settings || {}), updates_seen_at: now };
+  client().from("user_settings").update({ updates_seen_at: now }).eq("user_id", uid()).then(() => {}); paintList();
+}
+function updRow(q) {
+  if (q && !"shigo updates".includes(q)) return "";
+  const l = upd.items[0], n = updUnread();
+  return `<button class="item ${chat.active === "updates" ? "on" : ""}" data-s7="open"><span style="display:block;width:44px;height:44px;flex:none">${logoMark.replace("<svg ", '<svg style="width:44px;height:44px;stroke:none" ')}</span><div class="t"><b><span class="nm">Shigo Updates</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span>${l ? esc(l.title) : "No updates yet"}</span></div>${n ? `<span class="pill">${n}</span>` : ""}</button>`;
+}
+function updFeedHtml() {
+  if (!upd.items.length) return `<div class="empty"><h3>No updates yet</h3>News about Shigo Connect will appear here.</div>`;
+  const when = d => new Date(d).toLocaleDateString() + " " + fmtT(d);
+  return upd.items.map(x => {
+    const nw = new Date(x.created_at) > new Date(upd.shownSeen || upd.seen || 0), tag = nw ? `<span class="pill" style="background:var(--brand);color:var(--on-brand)">New</span>` : "";
+    if (x.kind === "ceo") return `<div class="card" style="margin:0;border-color:#e0a100;background:linear-gradient(180deg,rgba(224,161,0,.12),transparent),var(--surface)"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><div class="av sm" style="background:linear-gradient(135deg,#2f5bff,#18c3a5)">MO</div><div style="flex:1"><b>Michael Olalekan${bd("gold")}</b><div class="muted" style="font-size:12px">Founder &amp; CEO · personal message</div></div>${tag}</div><h3>${esc(x.title)}</h3><p style="white-space:pre-wrap;margin-top:6px">${esc(x.body)}</p><p class="muted" style="font-size:12px;margin-top:10px">${when(x.created_at)}</p></div>`;
+    return `<div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;align-items:center"><span class="pill">Update</span>${tag}</div><h3 style="margin-top:8px">${esc(x.title)}</h3><p style="white-space:pre-wrap;margin-top:4px">${esc(x.body)}</p><p class="muted" style="font-size:12px;margin-top:10px">${when(x.created_at)}</p></div>`;
+  }).join("");
+}
+const updPaneHtml = () => `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button><span style="display:block;width:34px;height:34px">${logoMark.replace("<svg ", '<svg style="width:34px;height:34px;stroke:none" ')}</span><div class="t"><b>Shigo Updates</b><small>Official news from Shigo Connect</small></div></div><div class="msgs" id="updfeed" style="gap:12px">${updFeedHtml()}</div><div class="hint">Announcements only. You can’t reply here.</div>`;
+function onUpdateEvent(p) {
+  if (p.eventType === "DELETE") { const id = p.old && p.old.id; upd.items = upd.items.filter(x => x.id !== id); }
+  else if (p.eventType === "INSERT" && p.new) {
+    const m = p.new; if ((m.audience_user && m.audience_user !== uid()) || upd.items.some(x => x.id === m.id)) return;
+    upd.items.unshift(m);
+    if (readingNow() && chat.active === "updates") markUpdSeen();
+    else if (m.created_by !== uid()) { const ttl = m.kind === "ceo" ? "Message from the CEO" : "Shigo Update"; if (document.hidden) notify(ttl, m.title, "updates"); else toast(ttl, m.title, "updates"); }
+  }
+  paintList(); const f = document.getElementById("updfeed"); if (f && chat.active === "updates") f.innerHTML = updFeedHtml();
+}
+const updatesAdminHtml = () => `${noteSup()}<div class="card"><h3>Post an update</h3><p class="muted" style="margin-bottom:8px">Every user will see it in Shigo Updates, inside Chats.</p><label for="ut">Title</label><input id="ut" type="text" maxlength="120"><label for="ub">What changed?</label><textarea id="ub" maxlength="4000"></textarea><button class="btn p" style="margin-top:14px" data-s7="post">Post update</button></div><h3 style="margin:16px 0 8px">Posted updates</h3>${upd.items.filter(x => x.kind === "update").map(x => `<div class="card" style="margin-bottom:8px"><b>${esc(x.title)}</b><p class="muted" style="font-size:13px;white-space:pre-wrap">${esc(x.body)}</p><div class="tg" style="border:0"><span class="muted" style="font-size:12px">${new Date(x.created_at).toLocaleDateString()}</span><button class="btn s" style="padding:6px 12px" data-s7="del" data-id="${x.id}">Delete</button></div></div>`).join("") || `<p class="muted">Nothing posted yet.</p>`}`;
+async function s7act(a, id) {
+  sup.note = ""; const val = i => (document.getElementById(i) || {}).value || "";
+  if (a === "open") {
+    chat.active = "updates"; chat.msgs = []; chat.sel = chat.replyTo = chat.editing = null; state.open = true; upd.shownSeen = upd.seen; joinTyping(null);
+    if (location.hash !== "#chats") location.hash = "chats"; else render();
+    markUpdSeen(); return;
+  }
+  if (!isAdmin()) return;
+  if (a === "post") {
+    const t = val("ut").trim(), b = val("ub").trim();
+    if (t.length < 3 || !b) sup.note = "Add a title (3+ characters) and the update text.";
+    else { if (!confirm("Post this update to all users?")) return; const { error } = await client().rpc("admin_post_update", { p_title: t, p_body: b }); sup.note = error ? error.message : "Update posted."; await loadUpdates(); }
+  }
+  else if (a === "del") { if (!confirm("Delete this update for everyone?")) return; const { error } = await client().rpc("admin_delete_update", { p_id: id }); if (error) sup.note = error.message; await loadUpdates(); }
+  render();
+}
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
