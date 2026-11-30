@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Shigo Connect verification requests (SQL)</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- 0017: verification requests from users, and a count of them for the founder dashboard. Safe to run more than once.
+alter table public.support_tickets drop constraint if exists support_tickets_kind_check;
+alter table public.support_tickets add constraint support_tickets_kind_check check (kind in (&#x27;report_user&#x27;,&#x27;complaint&#x27;,&#x27;appeal&#x27;,&#x27;other&#x27;,&#x27;verification&#x27;));
+
+create or replace function public.create_ticket(p_kind text, p_subject text, p_body text, p_reported text, p_category text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); rid uuid; tid uuid;
+begin
+  if me is null then raise exception &#x27;Please sign in.&#x27;; end if;
+  if (select count(*) from support_tickets where user_id = me and created_at &gt; now() - interval &#x27;1 day&#x27;) &gt;= 5 then
+    raise exception &#x27;Too many requests today. Please try again tomorrow.&#x27;; end if;
+  if p_kind = &#x27;verification&#x27; then
+    if me = public.founder_id() or exists (select 1 from profiles where id = me and badge is not null) then raise exception &#x27;Your account is already verified.&#x27;; end if;
+    if exists (select 1 from support_tickets where user_id = me and kind = &#x27;verification&#x27; and status in (&#x27;open&#x27;,&#x27;in_progress&#x27;,&#x27;waiting_user&#x27;)) then
+      raise exception &#x27;You already have a verification request open.&#x27;; end if;
+  end if;
+  if coalesce(trim(p_reported), &#x27;&#x27;) &lt;&gt; &#x27;&#x27; then
+    select id into rid from profiles where username = lower(trim(p_reported));
+    if rid is null then raise exception &#x27;That username was not found.&#x27;; end if;
+    if rid = me then raise exception &#x27;You cannot report yourself.&#x27;; end if;
+  end if;
+  if p_kind = &#x27;report_user&#x27; and rid is null then raise exception &#x27;Enter the username you are reporting.&#x27;; end if;
+  insert into support_tickets (user_id, kind, subject, reported_user_id, category) values (me, p_kind, trim(p_subject), rid, nullif(left(trim(coalesce(p_category,&#x27;&#x27;)), 60), &#x27;&#x27;)) returning id into tid;
+  insert into support_messages (ticket_id, sender_id, staff, body) values (tid, me, false, trim(p_body));
+  return tid;
+end $$;
+
+create or replace function public.admin_stats() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception &#x27;Not allowed.&#x27;; end if;
+  return jsonb_build_object(
+    &#x27;users&#x27;, (select count(*) from profiles),
+    &#x27;active&#x27;, (select count(*) from profiles where account_status = &#x27;active&#x27; or (account_status = &#x27;suspended&#x27; and suspended_until &lt; now())),
+    &#x27;suspended&#x27;, (select count(*) from profiles where account_status = &#x27;suspended&#x27; and suspended_until &gt;= now()),
+    &#x27;banned&#x27;, (select count(*) from profiles where account_status = &#x27;banned&#x27;),
+    &#x27;reports&#x27;, (select count(*) from support_tickets where kind = &#x27;report_user&#x27; and status in (&#x27;open&#x27;,&#x27;in_progress&#x27;,&#x27;waiting_user&#x27;)),
+    &#x27;tickets&#x27;, (select count(*) from support_tickets where kind in (&#x27;complaint&#x27;,&#x27;other&#x27;) and status in (&#x27;open&#x27;,&#x27;in_progress&#x27;,&#x27;waiting_user&#x27;)),
+    &#x27;appeals&#x27;, (select count(*) from support_tickets where kind = &#x27;appeal&#x27; and status in (&#x27;open&#x27;,&#x27;in_progress&#x27;,&#x27;waiting_user&#x27;)),
+    &#x27;verifications&#x27;, (select count(*) from support_tickets where kind = &#x27;verification&#x27; and status in (&#x27;open&#x27;,&#x27;in_progress&#x27;,&#x27;waiting_user&#x27;)),
+    &#x27;verified&#x27;, (select count(*) from profiles where badge is not null));
+end $$;
+select &#x27;ok&#x27; as result;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>
