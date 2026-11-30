@@ -210,6 +210,18 @@ textarea{width:100%;min-height:110px;padding:12px 14px;border-radius:12px;border
 .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font:inherit;color:inherit}
 .comp[hidden]{display:none}
+@keyframes pulse{from{opacity:.25}to{opacity:1}}
+.vn{display:flex;align-items:center;gap:10px;min-width:220px;max-width:100%}
+.vbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.22);color:inherit;flex:none;transition:transform .15s}
+.vbtn:active{transform:scale(.92)}
+.b.in .vbtn{background:var(--surface2)}
+.vw{flex:1;display:flex;align-items:center;gap:2px;height:30px;cursor:pointer;min-width:0}
+.vw i{flex:1;min-width:2px;max-width:4px;background:currentColor;border-radius:2px;transition:height .09s,opacity .15s}
+.vm{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:11.5px;min-width:34px}
+.vr{font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:9px;background:rgba(127,127,127,.28);color:inherit}
+.vdot{width:8px;height:8px;border-radius:50%;background:var(--brand2);display:block}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:spinr .7s linear infinite}
+@keyframes spinr{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -328,6 +340,11 @@ const theme = {
 
 /* 5. ICONS + HELPERS */
 const paths = {
+  stop: "M6 6h12v12H6z",
+  mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3ZM19 11a7 7 0 0 1-14 0M12 18v3",
+  pause: "M8 5v14M16 5v14",
+  play: "M7 4l12 8-12 8z",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
   timer: "M12 8v4l3 2M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM9 2h6",
   image: "M4 5h16v14H4zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM4 17l5-5 4 4 3-3 4 4",
   chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z",
@@ -528,7 +545,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -666,7 +683,7 @@ function liveSection(r) {
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
 /* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
 const chat = { people: {}, shown: new Set(), shownFor: null, react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
-const mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path,expires_at";
+let mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path,expires_at,media_meta";
 const fmtT = d => new Date(d).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 async function loadConvos() {
   const c = client(), me = uid();
@@ -713,8 +730,8 @@ function msgsHtml(c) {
     const isNew = chat.shown.size > 0 && !chat.shown.has(m.id); chat.shown.add(m.id);
     if (ds !== day) { day = ds; html += `<div class="day">${ds}</div>`; }
     let q = ""; if (m.reply_to) { const o = all.find(x => x.id === m.reply_to); q = `<em>${o ? esc(nm(o.sender_id)) + ": " + esc((o.deleted_at ? "Deleted message" : o.body).slice(0, 60)) : "Earlier message"}</em>`; }
-    const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" : own ? ticks(m) : "";
-    html += `<div class="b ${own ? "out" : "in"}${isNew ? " new" : ""}" data-sel="${m.id}" tabindex="0" role="button">${c.isGroup && !own ? `<em data-prof="${m.sender_id}" style="cursor:pointer">${esc(senderName(m.sender_id))}</em>` : ""}${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && m.body === "📷 Photo" ? "" : linkify(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${m.expires_at && !del ? " · ⏳" : ""}${st ? " · " + st : ""}</small></div>`;
+    const st = m.status === "failed" ? `<button class="lnk" data-s4="retry" data-id="${m.id}">Failed. Tap to retry</button>` : m.status === "sending" ? "Sending…" + (m.progress ? " " + m.progress + "%" : "") : own ? ticks(m) : "";
+    html += `<div class="b ${own ? "out" : "in"}${isNew ? " new" : ""}" data-sel="${m.id}" tabindex="0" role="button">${c.isGroup && !own ? `<em data-prof="${m.sender_id}" style="cursor:pointer">${esc(senderName(m.sender_id))}</em>` : ""}${q}${del ? "<i>This message was deleted</i>" : picHtml(m) + (m.media_path && (m.body === "📷 Photo" || isVoice(m)) ? "" : linkify(m.body))}<small>${fmtT(m.created_at)}${m.edited_at && !del ? " · edited" : ""}${m.expires_at && !del ? " · ⏳" : ""}${st ? " · " + st : ""}</small></div>`;
     const rs = chat.react[m.id];
     if (rs && rs.length && !del) { const gc = {}; rs.forEach(r => { gc[r.emoji] = (gc[r.emoji] || 0) + 1; }); html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:4px;flex-wrap:wrap;margin-top:-2px">${Object.entries(gc).map(([e, n]) => `<button class="pill" style="${rs.some(r => r.emoji === e && r.user_id === uid()) ? "background:var(--brand);color:var(--on-brand)" : ""}" data-s4="rx" data-id="${m.id}|${e}">${e} ${n}</button>`).join("")}</div>`; }
     if (chat.sel === m.id && !del && !m.status) html += `<div style="align-self:${own ? "flex-end" : "flex-start"};display:flex;gap:6px;flex-wrap:wrap">${["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => `<button class="btn s" style="padding:5px 10px" data-s4="rx" data-id="${m.id}|${e}" aria-label="React ${e}">${e}</button>`).join("")}${canPost(c) ? `<button class="btn s" style="padding:5px 12px" data-s4="reply" data-id="${m.id}">Reply</button>` : ""}<button class="btn s" style="padding:5px 12px" data-s4="copy" data-id="${m.id}">Copy</button>${own ? `<button class="btn s" style="padding:5px 12px" data-s4="edit" data-id="${m.id}">Edit</button><button class="btn s" style="padding:5px 12px" data-s4="del" data-id="${m.id}">Delete</button>` : (c.isGroup && ["owner", "admin", "moderator"].includes(c.role) ? `<button class="btn s" style="padding:5px 12px" data-s4="gdel" data-id="${m.id}">Delete</button>` : "")}</div>`;
@@ -730,7 +747,7 @@ function paneHtml() {
   if (chat.active === "updates") return updPaneHtml();
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
-  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button><span ${c.isGroup ? `data-grp="${c.group.id}"` : `data-prof="${c.other.id}"`} role="link" tabindex="0" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer">${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></span>${c.isGroup ? "" : `<button class="icon-btn" data-s4="disap" aria-label="Disappearing messages">${ic("timer")}</button>`}</div><div id="dbar">${dbarHtml(c)}</div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div>${canPost(c) ? "" : `<div class="hint" style="padding:12px">${c.restricted ? "You’re restricted from posting in this group." : "Only admins can post here. You can react to posts."}</div>`}<div class="comp"${canPost(c) ? "" : " hidden"}><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button><span ${c.isGroup ? `data-grp="${c.group.id}"` : `data-prof="${c.other.id}"`} role="link" tabindex="0" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer">${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></span>${c.isGroup ? "" : `<button class="icon-btn" data-s4="disap" aria-label="Disappearing messages">${ic("timer")}</button>`}</div><div id="dbar">${dbarHtml(c)}</div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div>${canPost(c) ? "" : `<div class="hint" style="padding:12px">${c.restricted ? "You’re restricted from posting in this group." : "Only admins can post here. You can react to posts."}</div>`}<div class="comp"${canPost(c) ? "" : " hidden"}><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><button class="icon-btn" data-s4="mic" aria-label="Record a voice message">${ic("mic")}</button><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
@@ -749,6 +766,7 @@ function paintThread(force) {
 function afterRender() {   // a chat always opens at the newest message
   const m = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
   if (document.getElementById("supbody")) supRefresh();
+  if (rec.active) { if (document.getElementById("msgs") && chat.active === rec.cid) mountRec(); else recCancel(); }
   if (document.getElementById("grpbody")) { if (!grp.loaded) { grp.loaded = true; loadGroups().then(paintGrp); } if (grp.deep) { const d = grp.deep; grp.deep = null; s8act("view", d); } }
   if (document.getElementById("admstats")) loadStats();
   if (!m) return;
@@ -767,10 +785,11 @@ if (window.visualViewport) {
 }
 addEventListener("resize", fitViewport);
 async function trySend(m) {
-  m.status = "sending"; paintThread(true);
+  m.status = "sending"; m.progress = 0; paintThread(true);
   let error = null;
-  if (m.blob) { const up = await client().storage.from("chat-media").upload(m.media_path, m.blob, { contentType: "image/jpeg" }); if (up.error && !/exists|duplicate/i.test(up.error.message)) error = up.error; }
-  if (!error) { const r = await client().from("messages").insert({ id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, body: m.body, reply_to: m.reply_to, ...(m.media_path ? { media_path: m.media_path } : {}) }); error = r.error; }
+  if (m.blob && isVoice(m)) error = await uploadVoice(m);
+  else if (m.blob) { const up = await client().storage.from("chat-media").upload(m.media_path, m.blob, { contentType: m.ctype || "image/jpeg" }); if (up.error && !/exists|duplicate/i.test(up.error.message)) error = up.error; }
+  if (!error) { const r = await client().from("messages").insert({ id: m.id, conversation_id: m.conversation_id, sender_id: m.sender_id, body: m.body, reply_to: m.reply_to, ...(m.media_path ? { media_path: m.media_path } : {}), ...(m.media_meta ? { media_meta: m.media_meta } : {}) }); error = r.error; }
   if (error && error.code !== "23505") m.status = "failed";   // 23505 = already saved earlier: safe to treat as sent
   else { chat.pending = chat.pending.filter(x => x.id !== m.id); await fetchActive(); await loadConvos(); paintList(); }
   paintThread(true);
@@ -865,6 +884,15 @@ async function s4act(a, id) {
     const { error } = await q; if (error) return flash("Couldn’t remove", error.message);
     await loadNtf(); render();
   }
+  else if (a === "mic") recStart();
+  else if (a === "recpause") recPause();
+  else if (a === "reccancel") recCancel();
+  else if (a === "recstop") recStop();
+  else if (a === "revplay") revToggle();
+  else if (a === "revsend") revSend();
+  else if (a === "revdel") revDiscard();
+  else if (a === "vnrate") vnRate();
+  else if (a === "play") vnToggle(id);
   else if (a === "gdel") {
     if (!confirm("Delete this post for everyone?")) return;
     const { error } = await client().rpc("group_delete_message", { p_mid: id }); if (error) return flash("Couldn’t delete", error.message);
@@ -882,7 +910,7 @@ async function s4act(a, id) {
     render();
   }
 }
-document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button") && !e.target.closest(".pic") && !e.target.closest("a")) s4act("sel", b.dataset.sel); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button") && !e.target.closest(".pic") && !e.target.closest("a") && !e.target.closest("[data-wave]")) s4act("sel", b.dataset.sel); });
 document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); if (e.target.id === "mi") sendTyping(); });
 setInterval(async () => {
   if (document.hidden || !state.session || location.hash !== "#chats") return;
@@ -1071,7 +1099,7 @@ async function sendFiles(list) {
   chat.replyTo = null;
 }
 const mediaUrl = {};
-const picHtml = m => m.media_path ? `<img class="pic" data-mp="${esc(m.media_path)}" ${m.preview ? `src="${m.preview}"` : mediaUrl[m.media_path] ? `src="${mediaUrl[m.media_path]}"` : ""} alt="Photo" style="display:block;max-width:100%;max-height:300px;min-width:140px;min-height:100px;border-radius:12px;margin:0 0 4px;background:rgba(127,127,127,.2);object-fit:cover">` : "";
+const picHtml = m => isVoice(m) ? voiceHtml(m) : m.media_path ? `<img class="pic" data-mp="${esc(m.media_path)}" ${m.preview ? `src="${m.preview}"` : mediaUrl[m.media_path] ? `src="${mediaUrl[m.media_path]}"` : ""} alt="Photo" style="display:block;max-width:100%;max-height:300px;min-width:140px;min-height:100px;border-radius:12px;margin:0 0 4px;background:rgba(127,127,127,.2);object-fit:cover">` : "";
 async function fetchReact() {
   const ids = chat.msgs.map(m => m.id); if (!ids.length) return;
   const { data } = await client().from("message_reactions").select("message_id,user_id,emoji").in("message_id", ids);
@@ -1677,6 +1705,175 @@ async function pushCheckup() {   // tells you exactly which step is missing
   if (sub) { const { data } = await client().from("push_subscriptions").select("id").eq("endpoint", sub.endpoint); ok(!!(data && data.length), "This device is saved on the server", "This device isn’t saved on the server"); }
   return L;
 }
+/* ---------- Voice messages ---------- */
+const MAXREC = 300, RATES = [1, 1.5, 2];
+const rec = { active: false, starting: false, stage: "", mr: null, chunks: [], stream: null, ctx: null, an: null, buf: null, levels: [], t0: 0, acc: 0, paused: false, timer: null, samp: null, mime: "", cid: null, rv: null, sending: false };
+const vn = { id: null, audio: null, playing: false, loading: false, err: null, rate: 1 };
+let heard = new Set(); try { heard = new Set(JSON.parse(localStorage.getItem("shigo-heard") || "[]")); } catch (e) {}
+const DEFAULT_WAVE = Array.from({ length: 36 }, (_, i) => 30 + Math.round(40 * Math.abs(Math.sin(i * 1.3))));
+const fmtDur = n => { n = Math.max(0, Math.floor(Number(n) || 0)); return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0"); };
+const isVoice = m => !!(m && m.media_path && /\.(m4a|webm|ogg|mp3)$/i.test(m.media_path));
+const vnSecs = m => { const s = Number(m && m.media_meta && m.media_meta.secs); if (isFinite(s) && s > 0) return Math.min(3600, Math.round(s)); const x = /(\d+):(\d{2})\s*$/.exec((m && m.body) || ""); return x ? +x[1] * 60 + +x[2] : 0; };
+const waveOf = m => {   // values are clamped to numbers, so stored data can never inject styles
+  const w = m && m.media_meta && m.media_meta.wave;
+  if (Array.isArray(w) && w.length >= 8 && w.length <= 64) return w.map(v => Math.max(12, Math.min(100, Number(v) || 12)));
+  let h = 7; for (const c of String(m.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return Array.from({ length: 36 }, () => { h = (h * 1103515245 + 12345) >>> 0; return 28 + (h >>> 16) % 56; });
+};
+async function probeCols() { const { error } = await client().from("messages").select("media_meta").limit(1); if (error) mcols = mcols.replace(",media_meta", ""); }
+const recSecs = () => Math.floor((rec.acc + (rec.paused ? 0 : Date.now() - rec.t0)) / 1000);
+function recMime() { if (!window.MediaRecorder) return ""; return ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported(t)) || ""; }
+
+/* recording */
+async function recStart() {
+  if (rec.active || rec.starting) return;
+  const c0 = chat.convos.find(x => x.id === chat.active); if (!c0 || !canPost(c0)) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return flash("Voice messages unavailable", "This browser can’t record audio. Try Safari on iPhone or Chrome on Android.");
+  rec.starting = true;
+  try { rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { rec.starting = false; return flash(e && e.name === "NotFoundError" ? "No microphone found" : "Microphone blocked", "Allow the microphone for Shigo Connect in your phone settings, then try again."); }
+  rec.mime = recMime(); rec.chunks = []; rec.levels = [];
+  try { rec.mr = rec.mime ? new MediaRecorder(rec.stream, { mimeType: rec.mime }) : new MediaRecorder(rec.stream); }
+  catch (e) { rec.starting = false; rec.stream.getTracks().forEach(t => t.stop()); return flash("Couldn’t record", "This device can’t record voice messages."); }
+  rec.mime = rec.mr.mimeType || rec.mime;
+  rec.mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+  rec.mr.onerror = () => { flash("Recording stopped", "Something interrupted the recording."); recCancel(); };
+  try { const AC = window.AudioContext || window.webkitAudioContext; rec.ctx = new AC(); if (rec.ctx.resume) rec.ctx.resume(); const src = rec.ctx.createMediaStreamSource(rec.stream); rec.an = rec.ctx.createAnalyser(); rec.an.fftSize = 256; src.connect(rec.an); rec.buf = new Uint8Array(rec.an.fftSize); } catch (e) { rec.an = null; }
+  rec.mr.start(1000); rec.active = true; rec.starting = false; rec.stage = "recording"; rec.paused = false; rec.acc = 0; rec.t0 = Date.now(); rec.cid = chat.active;
+  rec.timer = setInterval(() => { const el = document.getElementById("rtime"); if (el) el.textContent = fmtDur(recSecs()); if (recSecs() >= MAXREC) { flash("5 minute limit", "Recording stopped. Review it, then send."); recStop(); } }, 200);
+  rec.samp = setInterval(recSample, 90); mountRec();
+}
+function recSample() {
+  if (rec.stage !== "recording" || rec.paused || !rec.an) return;
+  rec.an.getByteTimeDomainData(rec.buf); let m = 0; for (const v of rec.buf) m = Math.max(m, Math.abs(v - 128));
+  rec.levels.push(Math.min(1, m / 90));
+  const w = document.getElementById("lwave"); if (!w) return;
+  const n = w.children.length, k = rec.levels.slice(-n), off = n - k.length;
+  for (let i = 0; i < n; i++) { const v = i < off ? null : k[i - off]; w.children[i].style.height = (v == null ? 8 : Math.max(8, v * 100)) + "%"; }
+}
+function recPause() {
+  if (rec.stage !== "recording") return;
+  if (rec.paused) { rec.mr.resume(); rec.t0 = Date.now(); rec.paused = false; } else { rec.mr.pause(); rec.acc += Date.now() - rec.t0; rec.paused = true; }
+  mountRec();
+}
+function waveFrom(lv) {
+  if (!lv.length) return null; const N = 36, out = [];
+  for (let i = 0; i < N; i++) { const a = Math.floor(i * lv.length / N), b = Math.max(a + 1, Math.floor((i + 1) * lv.length / N)); let m = 0; for (let j = a; j < b && j < lv.length; j++) m = Math.max(m, lv[j]); out.push(m); }
+  const mx = Math.max(...out) || 1; return out.map(v => Math.round(12 + v / mx * 88));
+}
+function recRelease() { clearInterval(rec.timer); clearInterval(rec.samp); try { rec.stream && rec.stream.getTracks().forEach(t => t.stop()); } catch (e) {} try { rec.ctx && rec.ctx.close(); } catch (e) {} rec.stream = null; rec.ctx = null; rec.an = null; rec.mr = null; }
+function recStop() {
+  if (rec.stage !== "recording") return; clearInterval(rec.timer); clearInterval(rec.samp);
+  const secs = recSecs(), mime = rec.mime;
+  rec.mr.onstop = () => {
+    const blob = new Blob(rec.chunks, { type: mime || "audio/webm" }); rec.chunks = []; recRelease();   // microphone is released here
+    if (secs < 1 || !blob.size) { rec.active = false; rec.stage = ""; unmountRec(); return flash("Too short", "Hold the recording a little longer."); }
+    rec.rv = { blob, secs, mime, url: URL.createObjectURL(blob), wave: waveFrom(rec.levels), audio: null, playing: false }; rec.stage = "review"; mountRec();
+  };
+  try { rec.mr.stop(); } catch (e) { recCancel(); }
+}
+function revClean() { const r = rec.rv; if (!r) return; if (r.audio) { r.audio.pause(); r.audio.src = ""; } try { URL.revokeObjectURL(r.url); } catch (e) {} rec.rv = null; }
+function recCancel() {
+  if (!rec.active && !rec.starting) return;
+  if (rec.mr) { try { rec.mr.onstop = null; rec.mr.stop(); } catch (e) {} }
+  recRelease(); revClean(); rec.chunks = []; rec.active = false; rec.starting = false; rec.stage = ""; unmountRec();
+}
+/* preview before sending */
+function revPaint() {
+  const r = rec.rv, el = document.getElementById("recbar"); if (!r || !el || rec.stage !== "review") return;
+  const a = r.audio, d = a && isFinite(a.duration) && a.duration ? a.duration : r.secs, f = a && d ? Math.min(1, a.currentTime / d) : 0, idx = Math.floor(f * (r.wave || DEFAULT_WAVE).length);
+  el.querySelectorAll(".vw i").forEach((b, i) => { b.style.opacity = i < idx ? 1 : .38; });
+  const t = el.querySelector("#rvtime"); if (t) t.textContent = fmtDur(a ? a.currentTime : 0) + " / " + fmtDur(r.secs);
+  const pb = el.querySelector("#rvplay"); if (pb) pb.innerHTML = ic(r.playing ? "pause" : "play");
+}
+function revToggle() {
+  const r = rec.rv; if (!r) return;
+  if (!r.audio) { const a = new Audio(r.url); r.audio = a; a.onplay = () => { r.playing = true; revPaint(); }; a.onpause = () => { r.playing = false; revPaint(); }; a.ontimeupdate = revPaint; a.onended = () => { r.playing = false; a.currentTime = 0; revPaint(); }; a.onerror = () => flash("Couldn’t play the preview", "Try recording again."); }
+  if (r.playing) r.audio.pause(); else r.audio.play().catch(() => {});
+}
+function revSeek(f) { const r = rec.rv; if (!r) return; if (!r.audio) revToggle(); const a = r.audio; a.currentTime = f * (isFinite(a.duration) && a.duration ? a.duration : r.secs); }
+function revDiscard() { revClean(); rec.active = false; rec.stage = ""; unmountRec(); }
+function revSend() {
+  const r = rec.rv; if (!r || rec.sending) return; rec.sending = true;
+  if (r.audio) r.audio.pause();
+  sendVoice(rec.cid, r.blob, r.secs, r.mime, r.wave); revClean(); rec.active = false; rec.stage = ""; unmountRec(); rec.sending = false;
+}
+function mountRec() {
+  const comp = document.querySelector(".comp:not(#recbar)"); if (!comp || !rec.active) return;
+  comp.style.display = "none";
+  let el = document.getElementById("recbar"); if (!el) { el = document.createElement("div"); el.id = "recbar"; comp.insertAdjacentElement("afterend", el); }
+  el.className = "comp"; el.style.alignItems = "center";
+  const trash = a => `<button class="icon-btn" data-s4="${a}" aria-label="Delete recording" style="color:#e5484d">${ic("trash")}</button>`;
+  if (rec.stage === "review") {
+    const r = rec.rv, w = r.wave || DEFAULT_WAVE;
+    el.innerHTML = `${trash("revdel")}<button class="vbtn" id="rvplay" data-s4="revplay" aria-label="Play preview" style="background:var(--surface2);color:var(--text)">${ic("play")}</button><div class="vw" data-wave="review" aria-label="Preview position" style="color:var(--brand)">${w.map(v => `<i style="height:${Math.max(12, v)}%;opacity:.38"></i>`).join("")}</div><span id="rvtime" style="font-size:12px;min-width:68px;text-align:right">0:00 / ${fmtDur(r.secs)}</span><button class="btn p" data-s4="revsend" aria-label="Send voice message" style="padding:10px 14px">${ic("send")}</button>`;
+    return;
+  }
+  el.innerHTML = `${trash("reccancel")}<span style="display:flex;align-items:center;gap:8px;flex:1;min-width:0"><i style="width:10px;height:10px;flex:none;border-radius:50%;background:${rec.paused ? "#9aa5c3" : "#e5484d"};${rec.paused ? "" : "animation:pulse .8s ease infinite alternate"}"></i><b id="rtime" style="min-width:38px">${fmtDur(recSecs())}</b><span id="lwave" class="vw" style="height:28px;color:var(--brand2);cursor:default">${Array.from({ length: 28 }, () => '<i style="height:8%"></i>').join("")}</span></span><button class="icon-btn" data-s4="recpause" aria-label="${rec.paused ? "Resume recording" : "Pause recording"}">${ic(rec.paused ? "play" : "pause")}</button><button class="btn p" data-s4="recstop" aria-label="Stop recording" style="padding:10px 14px">${ic("stop")}</button>`;
+}
+function unmountRec() { const el = document.getElementById("recbar"); if (el) el.remove(); const comp = document.querySelector(".comp"); if (comp) comp.style.display = ""; }
+/* sending */
+function sendVoice(cid, blob, secs, mime, wave) {
+  const base = (mime || "audio/webm").split(";")[0], ext = base.includes("mp4") ? "m4a" : base.includes("ogg") ? "ogg" : "webm", id = crypto.randomUUID();
+  const m = { id, conversation_id: cid, sender_id: uid(), body: "🎤 Voice message · " + fmtDur(secs), reply_to: chat.replyTo, created_at: new Date().toISOString(), status: "sending", blob, ctype: base, preview: URL.createObjectURL(blob), media_path: `${cid}/${id}.${ext}`, media_meta: { secs, mime: base, ...(wave ? { wave } : {}) } };
+  chat.replyTo = null; chat.pending.push(m); trySend(m);
+}
+function uploadVoice(m) {   // XHR so the sender sees real upload progress; a repeated upload of the same path counts as done
+  return new Promise(async res => {
+    const { data } = await client().auth.getSession(), tok = data.session && data.session.access_token;
+    const x = new XMLHttpRequest(); x.open("POST", `${config.supabaseUrl}/storage/v1/object/chat-media/${m.media_path}`);
+    x.setRequestHeader("Authorization", "Bearer " + tok); x.setRequestHeader("apikey", config.supabaseAnonKey); x.setRequestHeader("Content-Type", m.ctype); x.setRequestHeader("x-upsert", "false");
+    let last = 0; x.upload.onprogress = e => { if (e.lengthComputable && Date.now() - last > 250) { last = Date.now(); m.progress = Math.round(e.loaded / e.total * 100); paintThread(false); } };
+    x.onload = () => res(x.status < 300 || x.status === 409 || /exists|duplicate/i.test(x.responseText) ? null : new Error("Upload failed (" + x.status + ")"));
+    x.onerror = () => res(new Error("Network error")); x.ontimeout = () => res(new Error("Timed out")); x.timeout = 120000; x.send(m.blob);
+  });
+}
+/* playback inside chat bubbles */
+function voiceHtml(m) {
+  const on = vn.id === m.id, a = on ? vn.audio : null, total = vnSecs(m), dur = a && isFinite(a.duration) && a.duration ? a.duration : total;
+  const frac = on && a && dur ? Math.min(1, a.currentTime / dur) : 0, w = waveOf(m), idx = Math.floor(frac * w.length), own = m.sender_id === uid(), unheard = !own && !heard.has(m.id);
+  const st = on && vn.loading ? "load" : on && vn.playing ? "pause" : "play";
+  return `<div class="vn" data-vn="${m.id}"><button class="vbtn" data-s4="play" data-id="${m.id}" aria-label="${st === "pause" ? "Pause" : "Play"} voice message">${st === "load" ? '<span class="spin"></span>' : ic(st)}</button><div class="vw" data-wave="${m.id}" aria-label="Seek">${w.map((v, i) => `<i style="height:${v}%;opacity:${i < idx ? 1 : .38}"></i>`).join("")}</div><div class="vm"><span class="vt">${fmtDur(on && a ? a.currentTime : total)}</span>${on && a ? `<button class="vr" data-s4="vnrate" aria-label="Playback speed">${vn.rate}×</button>` : unheard ? '<b class="vdot" aria-label="Not played yet"></b>' : ""}</div></div>${vn.err === m.id ? '<div class="muted" style="font-size:12px;margin-top:4px">Couldn’t play this voice message. Tap play to try again.</div>' : ""}`;
+}
+function vnRender(id) { const el = id && document.querySelector(`[data-vn="${id}"]`); if (!el) return; const m = [...chat.msgs, ...chat.pending].find(x => x.id === id); if (m) { const t = document.createElement("div"); t.innerHTML = voiceHtml(m); el.replaceWith(t.firstElementChild); } }
+function vnPaint() {
+  const el = document.querySelector(`[data-vn="${vn.id}"]`), a = vn.audio; if (!el || !a) return;
+  const m = [...chat.msgs, ...chat.pending].find(x => x.id === vn.id), dur = isFinite(a.duration) && a.duration ? a.duration : vnSecs(m), idx = Math.floor((dur ? Math.min(1, a.currentTime / dur) : 0) * el.querySelectorAll(".vw i").length);
+  el.querySelectorAll(".vw i").forEach((b, i) => { b.style.opacity = i < idx ? 1 : .38; });
+  const t = el.querySelector(".vt"); if (t) t.textContent = fmtDur(a.currentTime);
+}
+function vnStop() { const a = vn.audio, old = vn.id; if (a) { a.onplay = a.onpause = a.ontimeupdate = a.onended = a.onerror = a.oncanplay = null; a.pause(); a.src = ""; } vn.audio = null; vn.id = null; vn.playing = false; vn.loading = false; if (old) vnRender(old); }
+function markHeard(id) { if (heard.has(id)) return; heard.add(id); try { localStorage.setItem("shigo-heard", JSON.stringify([...heard].slice(-500))); } catch (e) {} }
+function vnRate() { vn.rate = RATES[(RATES.indexOf(vn.rate) + 1) % RATES.length]; if (vn.audio) vn.audio.playbackRate = vn.rate; const b = document.querySelector(`[data-vn="${vn.id}"] .vr`); if (b) b.textContent = vn.rate + "×"; }
+async function vnToggle(id, frac) {
+  const m = [...chat.msgs, ...chat.pending].find(x => x.id === id); if (!m) return;
+  if (vn.id === id && vn.audio && !vn.err) {
+    const a = vn.audio, d = isFinite(a.duration) && a.duration ? a.duration : vnSecs(m);
+    if (frac != null) { a.currentTime = frac * d; if (a.paused) a.play().catch(() => {}); } else if (vn.playing) a.pause(); else a.play().catch(() => {});
+    return;
+  }
+  vnStop(); vn.id = id; vn.err = null; vn.loading = true; vnRender(id);   // only one voice note plays at a time
+  let url = m.preview || mediaUrl[m.media_path];
+  if (!url) { const { data } = await client().storage.from("chat-media").createSignedUrl(m.media_path, 21600); url = data && data.signedUrl; if (url) mediaUrl[m.media_path] = url; }
+  if (vn.id !== id) return;
+  if (!url) { vn.loading = false; vn.err = id; vnRender(id); return; }
+  const a = new Audio(url); a.preload = "auto"; a.playbackRate = vn.rate; vn.audio = a;
+  if (frac != null) a.addEventListener("loadedmetadata", () => { a.currentTime = frac * (isFinite(a.duration) && a.duration ? a.duration : vnSecs(m)); }, { once: true });
+  a.oncanplay = () => { if (vn.loading) { vn.loading = false; vnRender(id); } };
+  a.onplay = () => { vn.playing = true; vn.loading = false; if (m.sender_id !== uid()) markHeard(id); vnRender(id); };
+  a.onpause = () => { vn.playing = false; vnRender(id); };
+  a.ontimeupdate = vnPaint;
+  a.onended = () => { vn.playing = false; a.currentTime = 0; vnRender(id); };
+  a.onerror = () => { vn.playing = false; vn.loading = false; vn.err = id; vnRender(id); };
+  a.play().catch(() => { vn.loading = false; vn.err = id; vnRender(id); });
+}
+document.addEventListener("click", e => {
+  const w = e.target.closest("[data-wave]"); if (!w) return;
+  const r = w.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+  if (w.dataset.wave === "review") revSeek(f); else vnToggle(w.dataset.wave, f);
+});
+window.addEventListener("hashchange", () => { recCancel(); vnStop(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (rec.stage === "recording" && !rec.paused) recPause(); if (rec.rv && rec.rv.audio) rec.rv.audio.pause(); } });
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
