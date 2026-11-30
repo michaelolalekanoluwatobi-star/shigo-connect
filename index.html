@@ -816,6 +816,7 @@ async function s4act(a, id) {
     if (mine) { chat.react[mid] = cur.filter(r => !(r.user_id === me && r.emoji === em)); paintThread(false); await client().from("message_reactions").delete().eq("message_id", mid).eq("user_id", me).eq("emoji", em); }
     else { chat.react[mid] = cur.concat([{ message_id: mid, user_id: me, emoji: em }]); paintThread(false); const { error } = await client().from("message_reactions").insert({ message_id: mid, user_id: me, emoji: em }); if (error) { await fetchReact(); paintThread(false); } }
   }
+  else if (a === "notif-check") { push.report = ["Checking…"]; render(); try { push.report = await pushCheckup(); } catch (e) { push.report = ["✗ Checkup failed: " + (e.message || "error")]; } render(); }
   else if (a === "notif-test") {
     push.status = "Sending test…"; render();
     try {
@@ -1026,7 +1027,7 @@ function notifCard() {
   else if (perm === "denied") msg = "Notifications are blocked. Allow them for this site in your browser or phone settings.";
   else if (on) { msg = "On. You’ll be alerted about new messages while the app is open or running in the background."; btn = `<button class="btn s" data-s4="notif-off">Turn off</button> <button class="btn p" data-s4="notif-test">Send test</button>`; }
   else { msg = "Get alerted when someone messages you."; btn = `<button class="btn p" data-s4="notif-on">Turn on notifications</button>`; }
-  return `<div class="card"><h3>Notifications</h3><p class="muted" style="margin-bottom:12px">${msg}</p>${btn}<p class="muted" style="font-size:13px;margin-top:10px">Background alerts: ${pushText()}<br>Live updates: ${rt.status === "SUBSCRIBED" ? "connected" : "not connected (" + (rt.status || "starting") + ")"}</p></div>`;
+  return `<div class="card"><h3>Notifications</h3><p class="muted" style="margin-bottom:12px">${msg}</p>${btn} <button class="btn s" data-s4="notif-check">Check notifications</button>${push.report ? `<div class="banner" style="margin-top:10px;white-space:pre-line">${esc(push.report.join("\n"))}</div>` : ""}<p class="muted" style="font-size:13px;margin-top:10px">Background alerts: ${pushText()}<br>Live updates: ${rt.status === "SUBSCRIBED" ? "connected" : "not connected (" + (rt.status || "starting") + ")"}</p></div>`;
 }
 document.addEventListener("focusin", e => { if (e.target.matches("input,textarea")) document.body.classList.add("kbd"); });
 document.addEventListener("focusout", () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches("input,textarea")) document.body.classList.remove("kbd"); }, 150));
@@ -1419,14 +1420,14 @@ function flash(title, body) {
 }
 if (linkError) setTimeout(() => flash("Link problem", linkError), 1300);
 /* ---------- Push notifications, password and account deletion ---------- */
-const push = { status: "" };
+const push = { status: "", report: null };
 const pushText = () => ({ "": "not checked yet", ok: "on for this device", unsupported: "not supported in this browser", off: "turn notifications on first", nofunction: "the notification server isn’t set up yet", nokey: "the notification server isn’t ready" }[push.status] || push.status);
 const urlB64 = b => { const r = atob((b + "=".repeat((4 - b.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
 async function ensurePush() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return "unsupported";
   if (Notification.permission !== "granted" || !(s3.settings && s3.settings.notifications_enabled)) return "off";
   let k; try { k = await (await fetch(config.supabaseUrl + "/functions/v1/shigo?action=key")).json(); } catch (e) { return "nofunction"; }
-  if (!k || !k.key) return "nokey";
+  if (!k || !k.key) return "The server answered: " + JSON.stringify(k || {}).slice(0, 140);
   try {
     const reg = await navigator.serviceWorker.ready; let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(k.key) });
@@ -1660,6 +1661,22 @@ async function s9act(a, id) {
   render();
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "bq") s9act("search"); });
+async function pushCheckup() {   // tells you exactly which step is missing
+  const L = [], ok = (b, y, n) => L.push((b ? "✓ " : "✗ ") + (b ? y : n));
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true, ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  ok(standalone || !ios, "Opened as an installed app", "Not opened from a Home Screen icon. On iPhone, add Shigo Connect using Safari (Share, then Add to Home Screen) and open it from that icon");
+  const sup = "Notification" in window && "serviceWorker" in navigator && "PushManager" in window;
+  ok(sup, "This browser supports notifications", "Notifications aren’t available here");
+  if (!sup) return L;
+  ok(Notification.permission === "granted", "Permission allowed", "Permission is “" + Notification.permission + "”. Tap Turn on notifications, then Allow");
+  ok(!!(s3.settings && s3.settings.notifications_enabled), "Switched on in Shigo Connect", "Switched off in Shigo Connect");
+  const reg = await navigator.serviceWorker.getRegistration(); ok(!!reg, "Background helper is running", "Background helper isn’t running. Reload the app");
+  const sub = reg && await reg.pushManager.getSubscription(); ok(!!sub, "This device is subscribed", "This device isn’t subscribed. Turn notifications off, then on");
+  let key = null; try { key = (await (await fetch(config.supabaseUrl + "/functions/v1/shigo?action=key")).json()).key; } catch (e) {}
+  ok(!!key, "Notification server ready", "Notification server isn’t ready. Open the address ending /functions/v1/shigo?action=key in your browser to see why");
+  if (sub) { const { data } = await client().from("push_subscriptions").select("id").eq("endpoint", sub.endpoint); ok(!!(data && data.length), "This device is saved on the server", "This device isn’t saved on the server"); }
+  return L;
+}
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
