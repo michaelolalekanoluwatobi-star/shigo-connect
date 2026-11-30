@@ -1127,7 +1127,7 @@ document.addEventListener("click", e => {
 });
 /* ---------- Support, reports and admin ---------- */
 const sup = { tickets: [], people: [], sel: null, msgs: [], form: null, note: "", filter: "open", target: null, stats: null };
-const KIND = { report_user: "Report a user", complaint: "Complaint or problem", appeal: "Appeal a decision", other: "Other" };
+const KIND = { report_user: "Report a user", complaint: "Complaint or problem", appeal: "Appeal a decision", verification: "Request verification", other: "Other" };
 const isAdmin = () => !!(state.session && brand.founder && brand.founder === state.session.user.id);
 const restricted = () => { const p = state.profile; return !!p && (p.account_status === "banned" || (p.account_status === "suspended" && new Date(p.suspended_until) > new Date())); };
 const admView = () => location.hash === "#admin" && isAdmin();
@@ -1169,7 +1169,7 @@ function threadHtml() {
 }
 function formHtml() {
   const f = sup.form, kinds = Object.entries(KIND).map(([k, l]) => `<button class="${f.kind === k ? "on" : ""}" data-s5="kind" data-id="${k}">${l}</button>`).join("");
-  return `<button class="btn s" data-s5="cancel" style="margin-bottom:12px">${ic("back")} Cancel</button><div class="card"><h3>New request</h3>${noteSup()}<div class="seg" style="flex-wrap:wrap;margin-bottom:6px">${kinds}</div>${f.kind === "report_user" ? `<label for="sf-ru">Username to report</label><input id="sf-ru" type="text" autocapitalize="none" value="${esc(f.ru)}"><label for="sf-cat">Category</label><select id="sf-cat">${REPORT_CATS.map(x => `<option ${f.cat === x ? "selected" : ""}>${x}</option>`).join("")}</select>` : ""}<label for="sf-sub">Subject</label><input id="sf-sub" type="text" maxlength="120" value="${esc(f.sub)}"><label for="sf-body">What happened?</label><textarea id="sf-body" maxlength="2000">${esc(f.body)}</textarea><p class="muted" style="font-size:13px;margin-top:8px">Only the Shigo admin can read this.</p><button class="btn p" style="margin-top:14px" data-s5="create">Send</button></div>`;
+  return `<button class="btn s" data-s5="cancel" style="margin-bottom:12px">${ic("back")} Cancel</button><div class="card"><h3>New request</h3>${noteSup()}<div class="seg" style="flex-wrap:wrap;margin-bottom:6px">${kinds}</div>${f.kind === "report_user" ? `<label for="sf-ru">Username to report</label><input id="sf-ru" type="text" autocapitalize="none" value="${esc(f.ru)}"><label for="sf-cat">Category</label><select id="sf-cat">${REPORT_CATS.map(x => `<option ${f.cat === x ? "selected" : ""}>${x}</option>`).join("")}</select>` : ""}${f.kind === "verification" ? `<label for="sf-cat">What best describes you?</label><select id="sf-cat">${VERIFY_CATS.map(x => `<option ${f.cat === x ? "selected" : ""}>${x}</option>`).join("")}</select><p class="muted" style="font-size:13px;margin-top:8px">Tell us who you are and add links that show it. The founder reviews every request personally and decides.</p>` : ""}<label for="sf-sub">Subject</label><input id="sf-sub" type="text" maxlength="120" value="${esc(f.sub)}"><label for="sf-body">What happened?</label><textarea id="sf-body" maxlength="2000">${esc(f.body)}</textarea><p class="muted" style="font-size:13px;margin-top:8px">Only the Shigo admin can read this.</p><button class="btn p" style="margin-top:14px" data-s5="create">Send</button></div>`;
 }
 function supportInner(restr) {
   if (sup.form) return formHtml();
@@ -1197,7 +1197,7 @@ async function s5act(a, id) {
   const c = client(), val = i => (document.getElementById(i) || {}).value || ""; sup.note = "";
   if ((a === "kind" || a === "create") && sup.form) sup.form = { ...sup.form, ru: val("sf-ru") || sup.form.ru, cat: val("sf-cat") || sup.form.cat, sub: val("sf-sub"), body: val("sf-body") };
   if (a === "new") sup.form = { kind: id || "complaint", ru: "", sub: "", body: "" };
-  else if (a === "kind") sup.form.kind = id;
+  else if (a === "kind") { sup.form.kind = id; if (id === "verification" && !sup.form.sub) sup.form.sub = "Verification request"; }
   else if (a === "cancel" || a === "back") { sup.form = null; sup.sel = null; sup.msgs = []; }
   else if (a === "filter") sup.filter = id;
   else if (a === "create") {
@@ -1205,7 +1205,7 @@ async function s5act(a, id) {
     if (f.sub.trim().length < 3 || !f.body.trim()) sup.note = "Add a subject (3+ characters) and a message.";
     else if (f.kind === "report_user" && !f.ru.trim()) sup.note = "Enter the username you are reporting.";
     else {
-      const { data, error } = await c.rpc("create_ticket", { p_kind: f.kind, p_subject: f.sub, p_body: f.body, p_reported: f.kind === "report_user" ? f.ru.replace(/^@/, "") : "", p_category: f.kind === "report_user" ? (f.cat || REPORT_CATS[0]) : "" });
+      const { data, error } = await c.rpc("create_ticket", { p_kind: f.kind, p_subject: f.sub, p_body: f.body, p_reported: f.kind === "report_user" ? f.ru.replace(/^@/, "") : "", p_category: f.kind === "report_user" ? (f.cat || REPORT_CATS[0]) : f.kind === "verification" ? (f.cat || VERIFY_CATS[0]) : "" });
       if (error) sup.note = /violates check/.test(error.message) ? "Please check your subject and message." : error.message;
       else { sup.form = null; sup.sel = data; await loadTickets(); await loadSupMsgs(); }
     }
@@ -1273,16 +1273,17 @@ const badges = p => {   // gold comes only from the founder UUID; blue/black fro
   if (p.premium_until && new Date(p.premium_until) > new Date()) h += bd("premium");
   return h;
 };
+const VERIFY_CATS = ["Creator or public figure", "Business or brand", "Community or group leader", "Organisation", "Other"];
 const REPORT_CATS = ["Harassment or bullying", "Impersonation", "Spam", "Scam or fraud", "Inappropriate content", "Threats or abuse", "Fake account", "Other violation"];
-const TABKINDS = { inbox: null, reports: ["report_user"], complaints: ["complaint", "other"], appeals: ["appeal"] };
+const TABKINDS = { inbox: null, reports: ["report_user"], complaints: ["complaint", "other"], appeals: ["appeal"], verification: ["verification"] };
 const ACT = { warn: "Warning", suspend: "Suspension", ban: "Ban", restore: "Account restored", dismiss: "No action taken", badge_blue: "Blue badge awarded", badge_black: "Black badge awarded", badge_removed: "Badge removed", appeal_approved: "Appeal approved", appeal_rejected: "Appeal rejected", update_posted: "Update posted", update_deleted: "Update deleted", ceo_message: "CEO message sent", booster_set: "Group Booster set", booster_reset: "Group Booster reset" };
-const dash = { tab: "overview", q: "", users: [], user: null, hist: [], logs: [], hp: [], verified: [], by: [], stats: null };
+const dash = { members: [], mTotal: 0, mDone: false, from: null, tab: "overview", q: "", users: [], user: null, hist: [], logs: [], hp: [], verified: [], by: [], stats: null };
 const stBadge = p => p.account_status === "banned" ? "Banned" : p.account_status === "suspended" && new Date(p.suspended_until) > new Date() ? "Suspended" : "Active";
 const actName = a => ACT[a] || (a.startsWith("ticket_") ? "Ticket marked " + a.slice(7).replace("_", " ") : a);
 const dname = (list, id) => { const x = list.find(q => q.id === id); return x ? x.full_name : "Unknown"; };
 async function loadStats() { if (!isAdmin()) return; const { data } = await client().rpc("admin_stats"); dash.stats = data; paintSup(); }
 const statsHtml = () => { const v = k => dash.stats ? dash.stats[k] : "…", row = (l, k) => `<div class="tg"><span>${l}</span><b>${v(k)}</b></div>`;
-  return `<div class="card">${row("Registered users", "users")}${row("Active accounts", "active")}${row("Suspended accounts", "suspended")}${row("Banned accounts", "banned")}${row("Pending reports", "reports")}${row("Open support tickets", "tickets")}${row("Pending appeals", "appeals")}${row("Verified users (blue or black)", "verified")}</div>`; };
+  return `<div class="card">${row("Registered users", "users")}${row("Active accounts", "active")}${row("Suspended accounts", "suspended")}${row("Banned accounts", "banned")}${row("Pending reports", "reports")}${row("Open support tickets", "tickets")}${row("Pending appeals", "appeals")}${row("Verification requests", "verifications")}${row("Verified users (blue or black)", "verified")}</div>`; };
 function ticketListHtml() {
   const adm = admView(); let l = sup.tickets;
   if (adm) { const ks = TABKINDS[dash.tab]; l = l.filter(t => (!ks || ks.includes(t.kind)) && (sup.filter === "all" || (sup.filter === "open" ? ["open", "in_progress", "waiting_user"].includes(t.status) : t.status === sup.filter))); }
@@ -1293,8 +1294,9 @@ function ticketListHtml() {
 function adminPanel() {
   const p = sup.target, t = sup.tickets.find(x => x.id === sup.sel), b = (a, l, c = "s") => `<button class="btn ${c}" style="padding:8px 12px" data-s6="tmod" data-id="${a}">${l}</button>`;
   const st = p ? `${esc(p.full_name)} (@${esc(p.username)}): ${stBadge(p).toLowerCase()}${stBadge(p) === "Suspended" ? " until " + new Date(p.suspended_until).toLocaleDateString() : ""}, ${p.warnings} warning(s)` : "Loading…";
+  const verify = t && t.kind === "verification" ? `<div class="cta" style="margin:10px 0">${b("badge_blue", "Award blue badge", "p")}${b("badge_black", "Award black badge")}${b("vdeny", "Decline")}</div>` : "";
   const appeal = t && t.kind === "appeal" ? `<div class="cta" style="margin:10px 0">${b("appeal_yes", "Approve appeal (restore)", "p")}${b("appeal_no", "Reject appeal")}</div>` : "";
-  return `<div class="card" style="margin-top:12px"><h3>Moderation</h3><p class="muted" style="margin-bottom:10px">Target: ${st}</p>${appeal}<div class="cta">${b("dismiss", "No action")}${b("warn", "Warn")}${b("suspend|1", "1d")}${b("suspend|3", "3d")}${b("suspend|7", "7d")}${b("suspend|14", "14d")}${b("suspend|30", "30d")}${b("suspend|custom", "Custom")}${b("ban", "Ban")}${b("restore", "Restore")}</div><div class="cta" style="margin-top:10px">${b("st|in_progress", "In progress")}${b("st|waiting_user", "Waiting for user")}${b("st|resolved", "Resolved", "p")}${b("st|closed", "Close")}${b("st|open", "Reopen")}</div></div>`;
+  return `<div class="card" style="margin-top:12px"><h3>Moderation</h3><p class="muted" style="margin-bottom:10px">Target: ${st}</p>${appeal}${verify}<div class="cta">${b("dismiss", "No action")}${b("warn", "Warn")}${b("suspend|1", "1d")}${b("suspend|3", "3d")}${b("suspend|7", "7d")}${b("suspend|14", "14d")}${b("suspend|30", "30d")}${b("suspend|custom", "Custom")}${b("ban", "Ban")}${b("restore", "Restore")}</div><div class="cta" style="margin-top:10px">${b("st|in_progress", "In progress")}${b("st|waiting_user", "Waiting for user")}${b("st|resolved", "Resolved", "p")}${b("st|closed", "Close")}${b("st|open", "Reopen")}</div></div>`;
 }
 const userRow = p => `<button class="item card" style="margin-bottom:8px" data-s6="upick" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b><span class="nm">${esc(p.full_name)}${badges(p)}</span></b><span>@${esc(p.username)}</span></div><span class="pill">${stBadge(p)}</span></button>`;
 function userPanelHtml() {
@@ -1318,11 +1320,12 @@ function dashBody() {
   if (t === "users") return usersHtml();
   if (t === "updates") return updatesAdminHtml();
   if (t === "booster") return boosterHtml();
+  if (t === "members") return membersAdminHtml();
   return t === "verified" ? verifiedHtml() : historyHtml();
 }
 function viewAdmin() {
   if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo founder.</div></div>`;
-  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
+  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["verification", "Verification"], ["members", "Members"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
   return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
 }
 async function loadUser(id) {
@@ -1348,14 +1351,15 @@ async function doModerate(tg, act, arg, ticket) {
 async function s6act(a, id) {
   const c = client(); sup.note = "";
   if (!isAdmin()) return;
-  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); }
+  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); if (id === "members") await loadRecent(true); }
   else if (a === "usearch") {
     dash.q = (document.getElementById("dq") || {}).value || ""; const q = dash.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
     if (q.length < 2) sup.note = "Type at least 2 characters.";
     else { const { data, error } = await c.from("profiles").select(cols).or(`username.ilike.%${q}%,full_name.ilike.%${q}%`).limit(30); dash.users = await mergeInfo(data || []); if (error) sup.note = error.message; }
   }
-  else if (a === "upick") await loadUser(id);
-  else if (a === "uback") dash.user = null;
+  else if (a === "upick") { dash.from = dash.tab === "users" ? null : dash.tab; await loadUser(id); }
+  else if (a === "uback") { dash.user = null; if (dash.from) { dash.tab = dash.from; dash.from = null; } }
+  else if (a === "mmore") await loadRecent(false);
   else if (a === "ubadge") {
     const reason = prompt("Reason (recorded in the history):"); if (reason === null) return;
     const { error } = await c.rpc("admin_set_badge", { p_target: dash.user.id, p_badge: id === "none" ? null : id, p_reason: reason });
@@ -1370,6 +1374,17 @@ async function s6act(a, id) {
     const t = sup.tickets.find(x => x.id === sup.sel); if (!t) return;
     const [act, arg] = id.split("|"), tg = t.reported_user_id || t.user_id;
     if (act === "st") { const { error } = await c.rpc("admin_set_ticket", { p_ticket: t.id, p_status: arg }); if (error) sup.note = error.message; }
+    else if (act === "badge_blue" || act === "badge_black") {
+      const bt = act === "badge_blue" ? "blue" : "black"; if (!confirm("Award the " + bt + " badge to this user?")) return;
+      const { error } = await c.rpc("admin_set_badge", { p_target: t.user_id, p_badge: bt, p_reason: "Verification request" });
+      if (error) sup.note = error.message;
+      else { await c.rpc("send_support_message", { p_ticket: t.id, p_body: "Update from Shigo Support: your verification request was approved. Congratulations!" }); await c.rpc("admin_set_ticket", { p_ticket: t.id, p_status: "resolved" }); sup.note = "Badge awarded and the user was told."; }
+    }
+    else if (act === "vdeny") {
+      const note = prompt("Message to the user (optional):"); if (note === null) return;
+      await c.rpc("send_support_message", { p_ticket: t.id, p_body: "Update from Shigo Support: we reviewed your verification request and can’t verify your account right now." + (note.trim() ? " " + note.trim() : "") });
+      const { error } = await c.rpc("admin_set_ticket", { p_ticket: t.id, p_status: "resolved" }); sup.note = error ? error.message : "Request declined and the user was told.";
+    }
     else if (act === "appeal_yes" || act === "appeal_no") {
       const note = prompt("Message to the user (optional):"); if (note === null) return;
       if (!confirm(act === "appeal_yes" ? "Approve this appeal and restore the account?" : "Reject this appeal?")) return;
@@ -1874,6 +1889,16 @@ document.addEventListener("click", e => {
 });
 window.addEventListener("hashchange", () => { recCancel(); vnStop(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) { if (rec.stage === "recording" && !rec.paused) recPause(); if (rec.rv && rec.rv.audio) rec.rv.audio.pause(); } });
+/* ---------- Founder: everyone who has joined, newest first ---------- */
+const ago = d => { const t = (Date.now() - new Date(d)) / 1000; return t < 3600 ? Math.max(1, Math.round(t / 60)) + " min ago" : t < 86400 ? Math.round(t / 3600) + " h ago" : Math.round(t / 86400) + " days ago"; };
+async function loadRecent(reset) {
+  if (reset) { dash.members = []; dash.mDone = false; }
+  const from = dash.members.length, { data, count, error } = await client().from("profiles").select(cols, { count: "exact" }).order("created_at", { ascending: false }).range(from, from + 24);
+  if (error) { sup.note = error.message; dash.mDone = true; return; }
+  dash.mTotal = count || 0; dash.members = dash.members.concat(await mergeInfo(data || [])); if (!data || data.length < 25) dash.mDone = true;
+}
+const memberRow = p => `<button class="item card" style="margin-bottom:8px" data-s6="upick" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b><span class="nm">${esc(p.full_name)}${badges(p)}</span><small>${new Date(p.created_at).toLocaleDateString()}</small></b><span>@${esc(p.username)} · joined ${ago(p.created_at)}</span></div>${stBadge(p) !== "Active" ? `<span class="pill">${stBadge(p)}</span>` : ""}</button>`;
+const membersAdminHtml = () => `${noteSup()}<p class="muted" style="margin-bottom:12px">${dash.mTotal} registered users, newest first. Tap anyone to open their profile and actions.</p>${dash.members.length ? dash.members.map(memberRow).join("") : '<p class="muted">Loading…</p>'}${dash.mDone ? "" : '<button class="btn s" data-s6="mmore" style="width:100%">Load more</button>'}`;
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
