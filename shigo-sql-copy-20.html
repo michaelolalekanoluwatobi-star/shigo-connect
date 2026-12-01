@@ -1,0 +1,119 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Shigo Verified subscriptions (SQL)</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- 0018: Shigo Verified subscriptions (Paystack). Additive, safe to re-run. Needs 0009 (founder) and 0012 first.
+-- The subscriber badge is stored separately from the official badges the founder awards (profiles.badge).
+alter table public.profiles add column if not exists verified_until timestamptz;
+grant select (verified_until) on public.profiles to authenticated;
+
+create table if not exists public.sv_plans (
+  key text primary key check (key in (&#x27;monthly&#x27;,&#x27;quarterly&#x27;,&#x27;yearly&#x27;)),
+  code text not null,
+  created_at timestamptz not null default now());
+create table if not exists public.sv_subscriptions (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  plan text,
+  status text not null default &#x27;inactive&#x27; check (status in (&#x27;inactive&#x27;,&#x27;active&#x27;,&#x27;non_renewing&#x27;,&#x27;past_due&#x27;,&#x27;expired&#x27;,&#x27;cancelled&#x27;)),
+  started_at timestamptz,
+  verified_until timestamptz,
+  next_billing timestamptz,
+  auto_renew boolean not null default false,
+  customer_code text,
+  subscription_code text,
+  last_reference text,
+  updated_at timestamptz not null default now());
+create table if not exists public.sv_payments (
+  id uuid primary key default gen_random_uuid(),
+  reference text not null unique,
+  user_id uuid references public.profiles(id) on delete set null,
+  plan text,
+  amount_kobo int,
+  currency text not null default &#x27;NGN&#x27;,
+  paystack_id bigint,
+  status text not null default &#x27;pending&#x27; check (status in (&#x27;pending&#x27;,&#x27;success&#x27;,&#x27;failed&#x27;,&#x27;abandoned&#x27;,&#x27;rejected&#x27;)),
+  kind text not null default &#x27;initial&#x27; check (kind in (&#x27;initial&#x27;,&#x27;renewal&#x27;)),
+  email text,
+  verified_at timestamptz,
+  period_start timestamptz,
+  period_end timestamptz,
+  created_at timestamptz not null default now());
+create index if not exists sv_payments_user_idx on public.sv_payments (user_id, created_at desc);
+create index if not exists sv_subscriptions_code_idx on public.sv_subscriptions (customer_code);
+create table if not exists public.paystack_events (event_key text primary key, event text, created_at timestamptz not null default now());
+
+alter table public.sv_plans enable row level security;
+alter table public.sv_subscriptions enable row level security;
+alter table public.sv_payments enable row level security;
+alter table public.paystack_events enable row level security;
+revoke all on public.sv_plans, public.paystack_events from anon, authenticated;
+revoke all on public.sv_subscriptions, public.sv_payments from anon, authenticated;
+grant all on public.sv_plans, public.sv_subscriptions, public.sv_payments, public.paystack_events to service_role;
+-- Users can only READ their own subscription and payments. Nobody can write from the app.
+grant select on public.sv_subscriptions, public.sv_payments to authenticated;
+drop policy if exists sv_sub_read on public.sv_subscriptions;
+create policy sv_sub_read on public.sv_subscriptions for select to authenticated using (user_id = auth.uid() or public.is_admin());
+drop policy if exists sv_pay_read on public.sv_payments;
+create policy sv_pay_read on public.sv_payments for select to authenticated using (user_id = auth.uid() or public.is_admin());
+
+-- One atomic step: confirm the payment exactly once, extend the paid period, and switch the badge on.
+create or replace function public.sv_apply_payment(p_user uuid, p_plan text, p_reference text, p_paystack_id bigint, p_amount int, p_currency text,
+  p_email text, p_customer text, p_months int, p_kind text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cur timestamptz; base timestamptz; fin timestamptz; st text;
+begin
+  insert into sv_payments (reference, user_id, plan, amount_kobo, currency, status, email, kind)
+    values (p_reference, p_user, p_plan, p_amount, p_currency, &#x27;pending&#x27;, p_email, p_kind) on conflict (reference) do nothing;
+  select status into st from sv_payments where reference = p_reference for update;
+  if st = &#x27;success&#x27; then return jsonb_build_object(&#x27;granted&#x27;, false); end if;
+  select verified_until into cur from sv_subscriptions where user_id = p_user for update;
+  base := greatest(now(), coalesce(cur, now()));
+  fin := base + make_interval(months =&gt; p_months);
+  update sv_payments set status = &#x27;success&#x27;, paystack_id = p_paystack_id, amount_kobo = p_amount, currency = p_currency,
+    verified_at = now(), period_start = base, period_end = fin where reference = p_reference;
+  insert into sv_subscriptions (user_id, plan, status, started_at, verified_until, next_billing, auto_renew, customer_code, last_reference, updated_at)
+    values (p_user, p_plan, &#x27;active&#x27;, now(), fin, fin, true, p_customer, p_reference, now())
+  on conflict (user_id) do update set
+    plan = excluded.plan,
+    status = case when p_kind = &#x27;renewal&#x27; and not sv_subscriptions.auto_renew then &#x27;non_renewing&#x27; else &#x27;active&#x27; end,
+    verified_until = excluded.verified_until,
+    next_billing = case when p_kind = &#x27;renewal&#x27; and not sv_subscriptions.auto_renew then null else excluded.verified_until end,
+    auto_renew = case when p_kind = &#x27;initial&#x27; then true else sv_subscriptions.auto_renew end,
+    customer_code = coalesce(excluded.customer_code, sv_subscriptions.customer_code),
+    last_reference = excluded.last_reference,
+    started_at = case when sv_subscriptions.status in (&#x27;active&#x27;,&#x27;non_renewing&#x27;,&#x27;past_due&#x27;) and sv_subscriptions.verified_until &gt; now() then sv_subscriptions.started_at else now() end,
+    updated_at = now();
+  update profiles set verified_until = fin where id = p_user;
+  return jsonb_build_object(&#x27;granted&#x27;, true, &#x27;verified_until&#x27;, fin);
+end $$;
+revoke all on function public.sv_apply_payment(uuid,text,text,bigint,int,text,text,text,int,text) from public, anon, authenticated;
+grant execute on function public.sv_apply_payment(uuid,text,text,bigint,int,text,text,text,int,text) to service_role;
+
+-- The badge itself depends on the end date (profiles.verified_until), so it disappears at expiry even if this job is delayed.
+-- The job below only tidies the status label.
+do $$ begin
+  create extension if not exists pg_cron;
+  perform cron.schedule(&#x27;shigo-expire-verified&#x27;, &#x27;17 * * * *&#x27;,
+    $c$ update public.sv_subscriptions set status = &#x27;expired&#x27;, auto_renew = false, next_billing = null
+        where verified_until &lt; now() and status in (&#x27;active&#x27;,&#x27;non_renewing&#x27;,&#x27;past_due&#x27;); $c$);
+exception when others then raise notice &#x27;pg_cron could not be enabled: %&#x27;, sqlerrm;
+end $$;
+select &#x27;ok&#x27; as result;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>

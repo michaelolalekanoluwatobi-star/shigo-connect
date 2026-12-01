@@ -1,0 +1,217 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Shigo Verified server function (Paystack)</h1><p>Tap the button, then paste into a NEW Supabase Edge Function named paystack and deploy.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">// Shigo Verified: Paystack checkout, verification, webhook and cancellation.
+// Secrets (set in Supabase, never in code): PAYSTACK_SECRET_KEY. Optional: PAYSTACK_WEBHOOK_SECRET, PAYSTACK_PLAN_MONTHLY / _QUARTERLY / _YEARLY.
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
+import { createClient } from &quot;npm:@supabase/supabase-js@2.45.4&quot;;
+
+const SITE = &quot;https://shigo-connect.pages.dev&quot;;
+const cors = {
+  &quot;Access-Control-Allow-Origin&quot;: &quot;*&quot;,
+  &quot;Access-Control-Allow-Headers&quot;: &quot;authorization, x-client-info, apikey, content-type&quot;,
+  &quot;Access-Control-Allow-Methods&quot;: &quot;POST, OPTIONS&quot;,
+};
+const db = createClient(Deno.env.get(&quot;SUPABASE_URL&quot;)!, Deno.env.get(&quot;SUPABASE_SERVICE_ROLE_KEY&quot;)!, { auth: { persistSession: false } });
+const SECRET = Deno.env.get(&quot;PAYSTACK_SECRET_KEY&quot;) ?? &quot;&quot;;
+const WSECRET = Deno.env.get(&quot;PAYSTACK_WEBHOOK_SECRET&quot;) || SECRET;
+// The ONLY source of truth for prices. The browser can never change these.
+const PLANS: Record&lt;string, { name: string; amount: number; interval: string; months: number }&gt; = {
+  monthly: { name: &quot;Shigo Verified Monthly&quot;, amount: 150000, interval: &quot;monthly&quot;, months: 1 },
+  quarterly: { name: &quot;Shigo Verified Quarterly&quot;, amount: 400000, interval: &quot;quarterly&quot;, months: 3 },
+  yearly: { name: &quot;Shigo Verified Yearly&quot;, amount: 1200000, interval: &quot;annually&quot;, months: 12 },
+};
+const json = (o: unknown, s = 200) =&gt; new Response(JSON.stringify(o), { status: s, headers: { ...cors, &quot;Content-Type&quot;: &quot;application/json&quot; } });
+
+async function ps(path: string, method = &quot;GET&quot;, body?: unknown) {
+  const r = await fetch(&quot;https://api.paystack.co&quot; + path, {
+    method, headers: { Authorization: &quot;Bearer &quot; + SECRET, &quot;Content-Type&quot;: &quot;application/json&quot; }, body: body ? JSON.stringify(body) : undefined,
+  });
+  return await r.json().catch(() =&gt; ({ status: false, message: &quot;Bad response from Paystack&quot; }));
+}
+async function hmacHex(key: string, msg: string) {
+  const k = await crypto.subtle.importKey(&quot;raw&quot;, new TextEncoder().encode(key), { name: &quot;HMAC&quot;, hash: &quot;SHA-512&quot; }, false, [&quot;sign&quot;]);
+  const sig = await crypto.subtle.sign(&quot;HMAC&quot;, k, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) =&gt; b.toString(16).padStart(2, &quot;0&quot;)).join(&quot;&quot;);
+}
+function safeEq(a: string, b: string) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i &lt; a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+async function userFrom(req: Request) {
+  const t = (req.headers.get(&quot;authorization&quot;) || &quot;&quot;).replace(/^Bearer\s+/i, &quot;&quot;);
+  if (!t) return null;
+  const { data } = await db.auth.getUser(t);
+  return data?.user ?? null;
+}
+async function keyFromCode(code?: string | null) {
+  if (!code) return null;
+  const { data } = await db.from(&quot;sv_plans&quot;).select(&quot;key&quot;).eq(&quot;code&quot;, code).maybeSingle();
+  return data?.key ?? null;
+}
+const planOf = (t: any) =&gt; t?.plan_object?.plan_code ?? t?.plan?.plan_code ?? (typeof t?.plan === &quot;string&quot; ? t.plan : null);
+
+// Checks a Paystack transaction against our own records and, only if everything matches, grants the paid period.
+async function settle(userId: string, planKey: string, t: any, reference: string, kind: &quot;initial&quot; | &quot;renewal&quot;) {
+  if (!t) return { status: &quot;pending&quot; };
+  if (t.status === &quot;abandoned&quot; || t.status === &quot;failed&quot;) {
+    await db.from(&quot;sv_payments&quot;).update({ status: t.status }).eq(&quot;reference&quot;, reference).neq(&quot;status&quot;, &quot;success&quot;);
+    return { status: t.status };
+  }
+  if (t.status !== &quot;success&quot;) return { status: &quot;pending&quot; };
+  const plan = PLANS[planKey];
+  const wrongUser = t.metadata?.user_id &amp;&amp; t.metadata.user_id !== userId;
+  if (!plan || t.currency !== &quot;NGN&quot; || t.amount !== plan.amount || t.reference !== reference || wrongUser) {
+    await db.from(&quot;sv_payments&quot;).update({ status: &quot;rejected&quot; }).eq(&quot;reference&quot;, reference).neq(&quot;status&quot;, &quot;success&quot;);
+    return { status: &quot;rejected&quot; };
+  }
+  const { data, error } = await db.rpc(&quot;sv_apply_payment&quot;, {
+    p_user: userId, p_plan: planKey, p_reference: reference, p_paystack_id: t.id, p_amount: t.amount, p_currency: t.currency,
+    p_email: t.customer?.email ?? null, p_customer: t.customer?.customer_code ?? null, p_months: plan.months, p_kind: kind,
+  });
+  if (error) throw new Error(error.message);
+  return { status: &quot;success&quot;, verified_until: data?.verified_until ?? null };
+}
+
+async function ensurePlans() {
+  const out: Record&lt;string, string&gt; = {};
+  const { data: have } = await db.from(&quot;sv_plans&quot;).select(&quot;key,code&quot;);
+  (have ?? []).forEach((r) =&gt; { out[r.key] = r.code; });
+  const listed = await ps(&quot;/plan?perPage=100&quot;);
+  for (const [key, p] of Object.entries(PLANS)) {
+    if (out[key]) continue;
+    let code = Deno.env.get(&quot;PAYSTACK_PLAN_&quot; + key.toUpperCase()) || &quot;&quot;;
+    if (!code) code = (listed?.data ?? []).find((x: any) =&gt; x.name === p.name &amp;&amp; x.amount === p.amount &amp;&amp; x.interval === p.interval &amp;&amp; x.currency === &quot;NGN&quot;)?.plan_code ?? &quot;&quot;;
+    if (!code) { const r = await ps(&quot;/plan&quot;, &quot;POST&quot;, { name: p.name, amount: p.amount, interval: p.interval, currency: &quot;NGN&quot; }); code = r?.data?.plan_code ?? &quot;&quot;; }
+    if (!code) throw new Error(&quot;Paystack did not create the &quot; + key + &quot; plan. &quot; + (listed?.message ?? &quot;&quot;));
+    await db.from(&quot;sv_plans&quot;).upsert({ key, code }, { onConflict: &quot;key&quot;, ignoreDuplicates: true });
+    out[key] = code;
+  }
+  return out;
+}
+
+async function webhook(req: Request, raw: string, sig: string) {
+  if (!SECRET || !safeEq(await hmacHex(WSECRET, raw), sig.toLowerCase())) return json({ error: &quot;bad signature&quot; }, 401);
+  const ev = JSON.parse(raw), d = ev.data ?? {}, name: string = ev.event;
+  const key = name + &quot;:&quot; + (d.id ?? d.reference ?? d.subscription_code ?? d.invoice_code ?? crypto.randomUUID());
+  const { data: seen } = await db.from(&quot;paystack_events&quot;).select(&quot;event_key&quot;).eq(&quot;event_key&quot;, key).maybeSingle();
+  if (seen) return json({ ok: true, duplicate: true });
+
+  const subBy = async (code?: string, cust?: string, email?: string) =&gt; {
+    if (code) { const r = await db.from(&quot;sv_subscriptions&quot;).select(&quot;*&quot;).eq(&quot;subscription_code&quot;, code).maybeSingle(); if (r.data) return r.data; }
+    if (cust) { const r = await db.from(&quot;sv_subscriptions&quot;).select(&quot;*&quot;).eq(&quot;customer_code&quot;, cust).maybeSingle(); if (r.data) return r.data; }
+    if (email) {
+      const r = await db.from(&quot;sv_payments&quot;).select(&quot;user_id&quot;).ilike(&quot;email&quot;, email).not(&quot;user_id&quot;, &quot;is&quot;, null).order(&quot;created_at&quot;, { ascending: false }).limit(1).maybeSingle();
+      if (r.data?.user_id) return (await db.from(&quot;sv_subscriptions&quot;).select(&quot;*&quot;).eq(&quot;user_id&quot;, r.data.user_id).maybeSingle()).data ?? { user_id: r.data.user_id };
+    }
+    return null;
+  };
+
+  if (name === &quot;charge.success&quot;) {
+    const ref: string = d.reference;
+    const { data: row } = await db.from(&quot;sv_payments&quot;).select(&quot;*&quot;).eq(&quot;reference&quot;, ref).maybeSingle();
+    const v = await ps(&quot;/transaction/verify/&quot; + encodeURIComponent(ref));   // never trust the payload: ask Paystack directly
+    const t = v?.data;
+    if (row) await settle(row.user_id, row.plan, t, ref, row.kind);
+    else if (t?.status === &quot;success&quot;) {
+      const sub = await subBy(undefined, t.customer?.customer_code, t.customer?.email);
+      const planKey = (await keyFromCode(planOf(t))) ?? sub?.plan;
+      const uid = sub?.user_id ?? (t.metadata?.product === &quot;shigo_verified&quot; ? t.metadata?.user_id : null);
+      if (uid &amp;&amp; planKey) await settle(uid, planKey, t, ref, &quot;renewal&quot;);
+      else console.log(&quot;unmatched charge&quot;, ref);
+    }
+  } else if (name === &quot;subscription.create&quot;) {
+    const sub = await subBy(undefined, d.customer?.customer_code, d.customer?.email);
+    if (sub?.user_id) await db.from(&quot;sv_subscriptions&quot;).upsert({ user_id: sub.user_id, subscription_code: d.subscription_code, customer_code: d.customer?.customer_code ?? sub.customer_code ?? null, auto_renew: sub.auto_renew ?? true, updated_at: new Date().toISOString() }, { onConflict: &quot;user_id&quot; });
+  } else if (name === &quot;invoice.payment_failed&quot;) {
+    const sub = await subBy(d.subscription?.subscription_code ?? d.subscription_code, d.customer?.customer_code, d.customer?.email);
+    if (sub?.user_id) { await db.from(&quot;sv_subscriptions&quot;).update({ status: &quot;past_due&quot;, updated_at: new Date().toISOString() }).eq(&quot;user_id&quot;, sub.user_id); await db.from(&quot;notifications&quot;).insert({ user_id: sub.user_id, type: &quot;billing&quot;, payload: { event: &quot;payment_failed&quot; } }); }
+  } else if (name === &quot;subscription.disable&quot; || name === &quot;subscription.not_renew&quot;) {
+    const sub = await subBy(d.subscription_code, d.customer?.customer_code, d.customer?.email);
+    if (sub?.user_id) {
+      const live = sub.verified_until &amp;&amp; new Date(sub.verified_until) &gt; new Date();
+      await db.from(&quot;sv_subscriptions&quot;).update({ auto_renew: false, next_billing: null, status: live ? &quot;non_renewing&quot; : &quot;cancelled&quot;, updated_at: new Date().toISOString() }).eq(&quot;user_id&quot;, sub.user_id);
+    }
+  }   // invoice.create, invoice.update, subscription.expiring_cards: recorded only; access is never extended from an invoice alone
+  await db.from(&quot;paystack_events&quot;).insert({ event_key: key, event: name });
+  return json({ ok: true });
+}
+
+Deno.serve(async (req) =&gt; {
+  if (req.method === &quot;OPTIONS&quot;) return new Response(&quot;ok&quot;, { headers: cors });
+  if (req.method !== &quot;POST&quot;) return json({ error: &quot;bad request&quot; }, 400);
+  try {
+    const raw = await req.text(), sig = req.headers.get(&quot;x-paystack-signature&quot;);
+    if (sig) return await webhook(req, raw, sig);
+    const body = JSON.parse(raw || &quot;{}&quot;);
+    if (!SECRET) return json({ error: &quot;Payments aren’t configured yet.&quot; }, 503);
+    const u = await userFrom(req);
+    if (!u) return json({ error: &quot;Please sign in.&quot; }, 401);
+
+    if (body.action === &quot;setup&quot;) {   // founder only; creates or reuses the three Paystack plans once
+      const { data: f } = await db.from(&quot;platform_founder&quot;).select(&quot;user_id&quot;).maybeSingle();
+      if (f?.user_id !== u.id) return json({ error: &quot;Not allowed.&quot; }, 403);
+      return json({ plans: await ensurePlans() });
+    }
+    if (body.action === &quot;init&quot;) {
+      const planKey = String(body.plan), plan = PLANS[planKey];
+      if (!plan || !u.email) return json({ error: &quot;Invalid plan.&quot; }, 400);
+      const since = new Date(Date.now() - 3600_000).toISOString();
+      const { count } = await db.from(&quot;sv_payments&quot;).select(&quot;id&quot;, { count: &quot;exact&quot;, head: true }).eq(&quot;user_id&quot;, u.id).gte(&quot;created_at&quot;, since);
+      if ((count ?? 0) &gt;= 6) return json({ error: &quot;Too many attempts. Please try again later.&quot; }, 429);
+      const { data: sub } = await db.from(&quot;sv_subscriptions&quot;).select(&quot;*&quot;).eq(&quot;user_id&quot;, u.id).maybeSingle();
+      if (sub?.auto_renew &amp;&amp; sub.verified_until &amp;&amp; new Date(sub.verified_until) &gt; new Date()) return json({ error: &quot;You’re already subscribed.&quot; }, 409);
+      const { data: pr } = await db.from(&quot;sv_plans&quot;).select(&quot;code&quot;).eq(&quot;key&quot;, planKey).maybeSingle();
+      if (!pr) return json({ error: &quot;Subscriptions aren’t set up yet.&quot; }, 503);
+      const reference = &quot;sv_&quot; + crypto.randomUUID().replaceAll(&quot;-&quot;, &quot;&quot;);
+      await db.from(&quot;sv_payments&quot;).insert({ reference, user_id: u.id, plan: planKey, amount_kobo: plan.amount, currency: &quot;NGN&quot;, status: &quot;pending&quot;, kind: &quot;initial&quot;, email: u.email });
+      const r = await ps(&quot;/transaction/initialize&quot;, &quot;POST&quot;, {
+        email: u.email, amount: plan.amount, currency: &quot;NGN&quot;, reference, plan: pr.code, callback_url: SITE + &quot;/?sv=1&quot;,
+        metadata: { user_id: u.id, plan: planKey, product: &quot;shigo_verified&quot; },
+      });
+      if (!r?.status) return json({ error: &quot;Couldn’t start the payment. Please try again.&quot; }, 502);
+      return json({ url: r.data.authorization_url, reference });
+    }
+    if (body.action === &quot;verify&quot;) {
+      const ref = String(body.reference ?? &quot;&quot;);
+      const { data: row } = await db.from(&quot;sv_payments&quot;).select(&quot;*&quot;).eq(&quot;reference&quot;, ref).maybeSingle();
+      if (!row || row.user_id !== u.id) return json({ error: &quot;Payment not found.&quot; }, 404);
+      if (row.status === &quot;success&quot;) return json({ status: &quot;success&quot; });
+      const v = await ps(&quot;/transaction/verify/&quot; + encodeURIComponent(ref));
+      return json(await settle(u.id, row.plan, v?.data, ref, row.kind));
+    }
+    if (body.action === &quot;cancel&quot;) {
+      const { data: sub } = await db.from(&quot;sv_subscriptions&quot;).select(&quot;*&quot;).eq(&quot;user_id&quot;, u.id).maybeSingle();
+      if (!sub) return json({ error: &quot;No subscription found.&quot; }, 404);
+      let code = sub.subscription_code as string | null;
+      if (!code &amp;&amp; sub.customer_code) { const l = await ps(&quot;/subscription?customer=&quot; + encodeURIComponent(sub.customer_code)); code = l?.data?.find?.((x: any) =&gt; x.status === &quot;active&quot;)?.subscription_code ?? null; }
+      let stopped = false;
+      if (code) {
+        const s = await ps(&quot;/subscription/&quot; + code), token = s?.data?.email_token;
+        if (token) stopped = !!(await ps(&quot;/subscription/disable&quot;, &quot;POST&quot;, { code, token }))?.status;
+      }
+      await db.from(&quot;sv_subscriptions&quot;).update({ auto_renew: false, next_billing: null, subscription_code: code ?? sub.subscription_code, status: sub.verified_until &amp;&amp; new Date(sub.verified_until) &gt; new Date() ? &quot;non_renewing&quot; : &quot;cancelled&quot;, updated_at: new Date().toISOString() }).eq(&quot;user_id&quot;, u.id);
+      return json({ ok: true, stopped });
+    }
+    return json({ error: &quot;bad request&quot; }, 400);
+  } catch (e) {
+    console.log(&quot;paystack function error&quot;, String(e?.message ?? e));
+    return json({ error: &quot;Something went wrong. Please try again.&quot; }, 500);
+  }
+});
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>
