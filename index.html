@@ -232,6 +232,7 @@ select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--li
 .comp .icon-btn[data-s4="mic"]{color:#fff;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.6),rgba(255,255,255,0) 55%),linear-gradient(135deg,var(--brand2),var(--brand));border-color:rgba(255,255,255,.35);box-shadow:0 6px 16px rgba(47,91,255,.35),inset 0 1px 1px rgba(255,255,255,.8),inset 0 -6px 10px rgba(0,0,0,.14)}
 .comp .btn.p{width:46px;height:46px;padding:0;border-radius:50%;flex:none;color:#fff;background:radial-gradient(circle at 30% 18%,rgba(255,255,255,.65),rgba(255,255,255,0) 55%),linear-gradient(135deg,var(--brand),var(--brand2));border:1px solid rgba(255,255,255,.35);box-shadow:0 8px 18px rgba(47,91,255,.4),inset 0 1px 1px rgba(255,255,255,.85),inset 0 -8px 12px rgba(0,0,0,.14)}
 .comp .btn.p svg{width:20px;height:20px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+.plans{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:14px}
 /* --- Chat: liquid-glass composer, header and background --- */
 .pane{position:relative;background:radial-gradient(520px 260px at 90% 4%,rgba(47,91,255,.16),transparent 65%),radial-gradient(460px 280px at 4% 96%,rgba(24,195,165,.12),transparent 65%),var(--bg)}
 .ph{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02)),var(--glass);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border-bottom:1px solid var(--glass-line)}
@@ -490,7 +491,7 @@ function viewApp(r) {
 }
 
 /* 7. ROUTER — hash routes: welcome, login, register, chats, contacts, groups, alerts, profile, prefs */
-const appRoutes = [...tabs.map(t => t[0]), "support", "admin"];
+const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified"];
 function render() {
   let r = location.hash.slice(1) || "welcome";
   if (/^g-[0-9a-f-]{36}$/i.test(r) && state.session) { grp.deep = r.slice(2); history.replaceState(null, "", location.pathname + "#groups"); r = "groups"; }
@@ -523,6 +524,7 @@ document.addEventListener("click", e => {
   else if (d.s7) s7act(d.s7, d.id);
   else if (d.s8) s8act(d.s8, d.id);
   else if (d.s9) s9act(d.s9, d.id);
+  else if (d.s10) s10act(d.s10, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -558,7 +560,7 @@ document.addEventListener("submit", async e => {
 
 async function loadProfile() {
   if (!state.session) return;
-  const { data } = await client().from("profiles").select("id,full_name,username,bio,created_at,avatar_url,badge,premium_until").eq("id", state.session.user.id).maybeSingle();
+  const { data } = await client().from("profiles").select(cols).eq("id", state.session.user.id).maybeSingle();
   const { data: acc } = await client().rpc("my_account"); state.profile = data ? { ...data, ...(acc || {}) } : data;
 }
 function handleAuth(ev, s) {
@@ -570,7 +572,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await probeProfile(); await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadSv(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); svResume(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -613,7 +615,7 @@ function liveBase(r) {
 }
 const s3 = { q: "", results: null, contacts: [], blocked: [], settings: null, view: null, editing: false, note: "", draft: null };
 const uid = () => state.session.user.id;
-const cols = "id,full_name,username,bio,created_at,avatar_url,badge,premium_until";
+let cols = "id,full_name,username,bio,created_at,avatar_url,badge,premium_until,verified_until";
 async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
 async function loadS3() {
   const c = client(), me = uid();
@@ -692,9 +694,10 @@ function viewPrefs() {
   <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">“Show when I’m online” is live now. “Last seen” will take effect in a later update.</p></div>
   <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
-  ${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
+  ${svCard()}${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
+  if (r === "verified") return viewVerified();
   if (r === "groups") return viewGroups();
   if (r === "support") return viewSupport();
   if (r === "admin") return viewAdmin();
@@ -1292,10 +1295,11 @@ const BD = {
   gold: ["Founder of Shigo Connect", `<svg viewBox="0 0 24 24"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#e0a100"/></linearGradient></defs><path d="M12 1.8l8 3v6.4c0 5-3.4 9-8 11-4.6-2-8-6-8-11V4.8z" fill="url(#gg)"/><path d="M12 6.5l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#fff" fill-opacity=".92"/></svg>`],
   premium: ["Premium member", `<svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#8b5cf6"/><rect x="5" y="19.5" width="14" height="2" rx="1" fill="#8b5cf6"/></svg>`]
 };
+BD.sub = ["Shigo Verified subscriber", `<svg viewBox="0 0 24 24"><defs><linearGradient id="sg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><path d="${SHAPE}" fill="url(#sg2)"/>${CHK}</svg>`];
 const bd = k => `<span class="bd" role="img" title="${BD[k][0]}" aria-label="${BD[k][0]}">${BD[k][1]}</span>`;
 const badges = p => {   // gold comes only from the founder UUID; blue/black from the database; premium only from premium_until
   if (!p) return ""; let h = "";
-  if (brand.founder && p.id === brand.founder) h += bd("gold"); else if (p.badge && BD[p.badge]) h += bd(p.badge);
+  if (brand.founder && p.id === brand.founder) h += bd("gold"); else if (p.badge && BD[p.badge]) h += bd(p.badge); else if (p.verified_until && new Date(p.verified_until) > new Date()) h += bd("sub");
   if (p.premium_until && new Date(p.premium_until) > new Date()) h += bd("premium");
   return h;
 };
@@ -1347,11 +1351,12 @@ function dashBody() {
   if (t === "updates") return updatesAdminHtml();
   if (t === "booster") return boosterHtml();
   if (t === "members") return membersAdminHtml();
+  if (t === "subscriptions") return subsAdminHtml();
   return t === "verified" ? verifiedHtml() : historyHtml();
 }
 function viewAdmin() {
   if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo founder.</div></div>`;
-  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["verification", "Verification"], ["members", "Members"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
+  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["verification", "Verification"], ["members", "Members"], ["subscriptions", "Subscriptions"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
   return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
 }
 async function loadUser(id) {
@@ -1377,7 +1382,7 @@ async function doModerate(tg, act, arg, ticket) {
 async function s6act(a, id) {
   const c = client(); sup.note = "";
   if (!isAdmin()) return;
-  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); if (id === "members") await loadRecent(true); }
+  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); if (id === "members") await loadRecent(true); if (id === "subscriptions") await loadSubs(); }
   else if (a === "usearch") {
     dash.q = (document.getElementById("dq") || {}).value || ""; const q = dash.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
     if (q.length < 2) sup.note = "Type at least 2 characters.";
@@ -1386,6 +1391,7 @@ async function s6act(a, id) {
   else if (a === "upick") { dash.from = dash.tab === "users" ? null : dash.tab; await loadUser(id); }
   else if (a === "uback") { dash.user = null; if (dash.from) { dash.tab = dash.from; dash.from = null; } }
   else if (a === "mmore") await loadRecent(false);
+  else if (a === "svsetup") { const { ok, j } = await svApi({ action: "setup" }); flash(ok ? "Plans ready" : "Setup failed", ok ? "Monthly, quarterly and yearly plans exist on Paystack." : (j.error || "Check the function and secret key.")); }
   else if (a === "ubadge") {
     const reason = prompt("Reason (recorded in the history):"); if (reason === null) return;
     const { error } = await c.rpc("admin_set_badge", { p_target: dash.user.id, p_badge: id === "none" ? null : id, p_reason: reason });
@@ -1946,6 +1952,85 @@ function typChan(cid) {
 function syncTypingChans() { if (!state.session) return; chat.convos.slice(0, 30).forEach(c => typChan(c.id)); }
 function joinTyping(cid) { rt.typ = !cid || cid === "updates" || !state.session ? null : typChan(cid); }
 function recPing() { if (rec.stage !== "recording" || rec.paused || !rt.typ || Date.now() - rt.lastTyp < 2000) return; rt.lastTyp = Date.now(); rt.typ.send({ type: "broadcast", event: "typing", payload: { u: uid(), k: "recording" } }); }
+/* ---------- Shigo Verified (Paystack subscription) ---------- */
+// Prices shown here are for display only. The server function holds the real prices and checks every payment against them.
+const sv = { sub: null, payments: [], note: "", busy: null, result: null, tries: 0 };
+const svParams = new URLSearchParams(location.search);
+if (svParams.get("sv") === "1" && (svParams.get("reference") || svParams.get("trxref"))) { try { localStorage.setItem("shigo-sv-ref", svParams.get("reference") || svParams.get("trxref")); } catch (e) {} history.replaceState(null, "", location.pathname + location.hash); }
+async function svApi(body) {
+  try {
+    const tok = (await client().auth.getSession()).data.session.access_token;
+    const r = await fetch(config.supabaseUrl + "/functions/v1/paystack", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok, apikey: config.supabaseAnonKey }, body: JSON.stringify(body) });
+    return { ok: r.ok, j: await r.json().catch(() => ({})) };
+  } catch (e) { return { ok: false, j: { error: "Network problem. Please try again." } }; }
+}
+async function probeProfile() { const { error } = await client().from("profiles").select("verified_until").limit(1); if (error) cols = cols.replace(",verified_until", ""); }
+async function loadSv() {
+  if (!state.session) return; const c = client();
+  const [a, b] = await Promise.all([c.from("sv_subscriptions").select("*").eq("user_id", uid()).maybeSingle(), c.from("sv_payments").select("reference,plan,amount_kobo,currency,status,verified_at,period_end,created_at").eq("user_id", uid()).order("created_at", { ascending: false }).limit(10)]);
+  sv.sub = a.data || null; sv.payments = b.data || [];
+}
+const svActive = () => !!(sv.sub && sv.sub.verified_until && new Date(sv.sub.verified_until) > new Date());
+const naira = k => "₦" + (k / 100).toLocaleString();
+const fmtD = d => d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—";
+const PLAN_UI = [{ k: "monthly", name: "Monthly", price: "₦1,500", per: "per month", note: "Billed every month" }, { k: "quarterly", name: "Quarterly", price: "₦4,000", per: "every 3 months", note: "Save 11% vs monthly" }, { k: "yearly", name: "Yearly", price: "₦12,000", per: "per year", note: "Best value · save 33%", best: true }];
+const bigBadge = () => `<span style="display:inline-block;width:64px;height:64px;filter:drop-shadow(0 8px 18px rgba(37,99,235,.45))">${BD.sub[1].replace("<svg ", '<svg style="width:64px;height:64px;stroke:none" ')}</span>`;
+const svCard = () => `<div class="card"><h3>Shigo Verified</h3><p class="muted" style="margin-bottom:12px">${svActive() ? "Active until " + fmtD(sv.sub.verified_until) + "." : "Get your blue subscriber badge."}</p><button class="btn p" data-go="verified">${svActive() ? "Manage subscription" : "Get verified"}</button></div>`;
+function viewVerified() {
+  const r = sv.result, s = sv.sub, act = svActive(), locked = act && s.auto_renew, head = bar("Shigo Verified", themeBtn());
+  if (r && r.state === "pending") return `<div class="page">${head}<div class="card empty" style="margin:0 auto"><span class="spin" style="display:inline-block;width:26px;height:26px;margin-bottom:10px"></span><h3>Confirming your payment…</h3>We’re checking with Paystack. Your badge turns on only after the payment is confirmed.<div class="cta" style="justify-content:center;margin-top:14px"><button class="btn s" data-s10="refresh">Refresh status</button></div></div></div>`;
+  if (r && r.state === "success") return `<div class="page">${head}<div class="card" style="text-align:center">${bigBadge()}<h2 style="margin-top:10px">You’re now Shigo Verified!</h2><p class="muted" style="margin:8px 0 14px">Your subscription has been confirmed and your blue verification badge is now active across Shigo Connect.</p><div class="tg"><span>Plan</span><b>${esc((PLAN_UI.find(p => p.k === (s && s.plan)) || {}).name || "")}</b></div><div class="tg"><span>Payment</span><b>Confirmed by Paystack</b></div><div class="tg"><span>Active until</span><b>${fmtD(s && s.verified_until)}</b></div><div class="cta" style="justify-content:center;margin-top:16px"><button class="btn p" data-s10="done">Back to Shigo Connect</button><button class="btn s" data-s10="close">View subscription details</button></div></div></div>`;
+  const msg = r && r.state === "cancelled" ? "Payment cancelled. You haven’t been charged." : r && r.state === "failed" ? "We couldn’t confirm that payment." + (r.ref ? " Reference: " + r.ref + "." : "") + " If you were charged, contact support and we’ll fix it." : sv.note;
+  const cards = PLAN_UI.map(p => `<div class="card" style="margin:0;display:flex;flex-direction:column;gap:6px;${p.best ? "border:1.5px solid var(--brand2);box-shadow:0 12px 32px rgba(24,195,165,.2)" : ""}">${p.best ? '<span class="pill" style="align-self:flex-start;background:var(--brand2);color:#06241f">Best value</span>' : ""}<h3>${p.name}</h3><div style="font-size:28px;font-weight:800;letter-spacing:-.02em">${p.price}<span class="muted" style="font-size:13px;font-weight:600"> ${p.per}</span></div><p class="muted" style="font-size:13px">${p.note}</p><button class="btn ${p.best ? "p" : "s"}" style="margin-top:8px" data-s10="sub" data-id="${p.k}" ${locked || sv.busy ? "disabled" : ""}>${sv.busy === p.k ? "Opening Paystack…" : locked ? "Subscribed" : act ? "Renew" : "Subscribe now"}</button></div>`).join("");
+  const lbl = { active: "Active", non_renewing: "Active, won’t renew", past_due: "Payment failed, please renew", expired: "Expired", cancelled: "Cancelled", inactive: "Not subscribed" };
+  const status = s && s.status !== "inactive" ? `<div class="card"><h3>Your subscription</h3><div class="tg"><span>Status</span><b>${lbl[s.status] || s.status}</b></div><div class="tg"><span>Plan</span><b>${esc((PLAN_UI.find(p => p.k === s.plan) || {}).name || "—")}</b></div><div class="tg"><span>Started</span><b>${fmtD(s.started_at)}</b></div><div class="tg"><span>${s.auto_renew ? "Next billing" : "Paid through"}</span><b>${fmtD(s.auto_renew ? s.next_billing : s.verified_until)}</b></div><div class="tg"><span>Auto-renewal</span><b>${s.auto_renew ? "On" : "Off"}</b></div>${act && s.auto_renew ? `<button class="btn s" style="margin-top:12px" data-s10="cancel">Cancel auto-renewal</button><p class="muted" style="font-size:12.5px;margin-top:8px">Your badge stays until the paid period ends.</p>` : ""}${s.status === "past_due" ? `<p class="muted" style="font-size:12.5px;margin-top:8px">Your last renewal payment didn’t go through. Renew below to keep your badge.</p>` : ""}</div>` : "";
+  const hist = sv.payments.length ? `<div class="card"><h3>Payment history</h3>${sv.payments.map(x => `<div class="tg"><span>${fmtD(x.created_at)} · ${esc((PLAN_UI.find(p => p.k === x.plan) || {}).name || "")}<br><span class="muted" style="font-size:12px">${esc(x.reference)}</span></span><span style="text-align:right">${x.amount_kobo ? naira(x.amount_kobo) : ""}<br><span class="pill">${x.status}</span></span></div>`).join("")}</div>` : "";
+  return `<div class="page" style="max-width:900px">${head}${msg ? `<div class="banner" style="margin:0 0 12px" role="status">${esc(msg)}</div>` : ""}
+  <div class="card" style="text-align:center;background:linear-gradient(180deg,rgba(34,211,238,.14),rgba(37,99,235,.06)),var(--surface)">${bigBadge()}<h2 style="margin-top:10px">Get Verified on Shigo</h2><p class="muted" style="margin:8px auto 0;max-width:420px">Get your Shigo Verified badge and enjoy a verified subscriber identity across Shigo Connect.</p></div>
+  <div class="plans">${cards}</div>${status}${hist}
+  <p class="muted" style="font-size:12.5px">Payments are processed securely by Paystack. Your badge turns on only after Paystack confirms your payment. The blue subscriber badge shows a paid Shigo Verified subscription. It is separate from the official badges the founder awards.</p></div>`;
+}
+async function svVerify(ref) {
+  sv.result = { state: "pending", ref }; if (location.hash !== "#verified") location.hash = "verified"; else render();
+  const { ok, j } = await svApi({ action: "verify", reference: ref });
+  if (ok && j.status === "success") { try { localStorage.removeItem("shigo-sv-ref"); } catch (e) {} await loadProfile(); await loadSv(); sv.result = { state: "success" }; }
+  else if (ok && j.status === "pending" && sv.tries < 6) { sv.tries++; setTimeout(() => svVerify(ref), 4000); return; }
+  else if (ok && j.status === "pending") { return render(); }
+  else { try { localStorage.removeItem("shigo-sv-ref"); } catch (e) {} sv.result = { state: j.status === "abandoned" ? "cancelled" : "failed", ref }; }
+  render();
+}
+function svResume() { let ref = null; try { ref = localStorage.getItem("shigo-sv-ref"); } catch (e) {} if (ref) { sv.tries = 0; svVerify(ref); } }
+async function s10act(a, id) {
+  if (a === "sub") {
+    if (sv.busy) return; sv.busy = id; sv.note = ""; sv.result = null; render();
+    const { ok, j } = await svApi({ action: "init", plan: id });
+    if (ok && j.url) { location.href = j.url; return; }
+    sv.busy = null; sv.note = j.error || "Couldn’t start the payment."; render();
+  }
+  else if (a === "cancel") {
+    if (!confirm("Stop automatic renewal? Your badge stays active until " + fmtD(sv.sub && sv.sub.verified_until) + ".")) return;
+    const { ok, j } = await svApi({ action: "cancel" });
+    sv.note = ok ? (j.stopped ? "Auto-renewal stopped. Your badge stays until the paid period ends." : "Marked as not renewing. If you see another charge, contact support.") : (j.error || "Couldn’t cancel.");
+    await loadSv(); render();
+  }
+  else if (a === "refresh") { let ref = null; try { ref = localStorage.getItem("shigo-sv-ref"); } catch (e) {} ref = ref || (sv.result && sv.result.ref); sv.tries = 0; if (ref) svVerify(ref); else { await loadSv(); sv.result = null; render(); } }
+  else if (a === "close") { sv.result = null; render(); }
+  else if (a === "done") { sv.result = null; go("chats"); }
+}
+/* founder view of subscriptions */
+const subsAdmin = { subs: [], pays: [], people: [], note: "" };
+async function loadSubs() {
+  const c = client(), [a, b] = await Promise.all([c.from("sv_subscriptions").select("*").order("updated_at", { ascending: false }).limit(100), c.from("sv_payments").select("reference,user_id,plan,amount_kobo,status,created_at").order("created_at", { ascending: false }).limit(50)]);
+  subsAdmin.subs = a.data || []; subsAdmin.pays = b.data || []; subsAdmin.note = a.error ? a.error.message : "";
+  subsAdmin.people = await peopleByIds([...new Set([...subsAdmin.subs.map(x => x.user_id), ...subsAdmin.pays.map(x => x.user_id)].filter(Boolean))]);
+}
+function subsAdminHtml() {
+  const now = new Date(), nm = id => esc(dname(subsAdmin.people, id)), act = subsAdmin.subs.filter(x => x.verified_until && new Date(x.verified_until) > now).length, exp = subsAdmin.subs.filter(x => x.status === "expired").length, pd = subsAdmin.subs.filter(x => x.status === "past_due").length;
+  return `${noteSup()}${subsAdmin.note ? `<div class="banner" style="margin-bottom:12px">${esc(subsAdmin.note)}</div>` : ""}<div class="card"><div class="tg"><span>Active subscribers</span><b>${act}</b></div><div class="tg"><span>Expired</span><b>${exp}</b></div><div class="tg"><span>Payment failed</span><b>${pd}</b></div></div>
+  <div class="cta" style="margin-bottom:12px"><button class="btn s" data-s6="svsetup">Create Paystack plans (run once)</button></div>
+  <h3 style="margin-bottom:8px">Subscribers</h3>${subsAdmin.subs.map(x => `<div class="card" style="margin-bottom:8px"><b>${nm(x.user_id)}</b><p class="muted" style="font-size:13px">${esc(x.plan || "—")} · ${esc(x.status)} · until ${fmtD(x.verified_until)} · renew ${x.auto_renew ? "on" : "off"}</p></div>`).join("") || '<p class="muted">No subscriptions yet.</p>'}
+  <h3 style="margin:16px 0 8px">Recent payments</h3>${subsAdmin.pays.map(x => `<div class="tg"><span>${nm(x.user_id)}<br><span class="muted" style="font-size:12px">${esc(x.reference)}</span></span><span style="text-align:right">${x.amount_kobo ? naira(x.amount_kobo) : ""}<br><span class="pill">${x.status}</span></span></div>`).join("") || '<p class="muted">No payments yet.</p>'}`;
+}
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
