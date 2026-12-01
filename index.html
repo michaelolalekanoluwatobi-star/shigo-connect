@@ -222,6 +222,31 @@ select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--li
 .vdot{width:8px;height:8px;border-radius:50%;background:var(--brand2);display:block}
 .spin{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:spinr .7s linear infinite}
 @keyframes spinr{to{transform:rotate(360deg)}}
+/* --- Liquid-glass message composer (styling only; markup and behaviour unchanged) --- */
+.comp{margin:6px 10px 2px;padding:7px;gap:8px;align-items:center;position:relative;border:1px solid var(--glass-line);border-radius:28px;background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.04)),var(--glass);-webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%);box-shadow:var(--glass-sh),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.08)}
+.comp input[type=text]{border:1px solid rgba(255,255,255,.14);background:rgba(127,127,127,.12);border-radius:22px;padding:12px 16px;box-shadow:inset 0 1px 3px rgba(0,0,0,.18)}
+.comp input[type=text]:focus{border-color:var(--brand);box-shadow:inset 0 1px 3px rgba(0,0,0,.18),0 0 0 3px rgba(47,91,255,.22)}
+.comp .icon-btn{width:44px;height:44px;border-radius:50%;flex:none;color:var(--brand);background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.55),rgba(255,255,255,.08) 55%),rgba(127,127,127,.14);border:1px solid var(--glass-line);box-shadow:0 4px 12px rgba(20,30,60,.18),inset 0 1px 1px rgba(255,255,255,.7),inset 0 -6px 10px rgba(47,91,255,.12);transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .2s}
+.comp .icon-btn:active{transform:scale(.88)}
+.comp .icon-btn svg{width:21px;height:21px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.18))}
+.comp .icon-btn[data-s4="mic"]{color:#fff;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.6),rgba(255,255,255,0) 55%),linear-gradient(135deg,var(--brand2),var(--brand));border-color:rgba(255,255,255,.35);box-shadow:0 6px 16px rgba(47,91,255,.35),inset 0 1px 1px rgba(255,255,255,.8),inset 0 -6px 10px rgba(0,0,0,.14)}
+.comp .btn.p{width:46px;height:46px;padding:0;border-radius:50%;flex:none;color:#fff;background:radial-gradient(circle at 30% 18%,rgba(255,255,255,.65),rgba(255,255,255,0) 55%),linear-gradient(135deg,var(--brand),var(--brand2));border:1px solid rgba(255,255,255,.35);box-shadow:0 8px 18px rgba(47,91,255,.4),inset 0 1px 1px rgba(255,255,255,.85),inset 0 -8px 12px rgba(0,0,0,.14)}
+.comp .btn.p svg{width:20px;height:20px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+/* --- Chat: liquid-glass composer, header and background --- */
+.pane{position:relative;background:radial-gradient(520px 260px at 90% 4%,rgba(47,91,255,.16),transparent 65%),radial-gradient(460px 280px at 4% 96%,rgba(24,195,165,.12),transparent 65%),var(--bg)}
+.ph{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02)),var(--glass);-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border-bottom:1px solid var(--glass-line)}
+.msgs{padding-bottom:104px}
+.pane .comp{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:15;gap:6px;align-items:flex-end;padding:6px;border-radius:30px;border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.04)),var(--glass);-webkit-backdrop-filter:blur(24px) saturate(190%);backdrop-filter:blur(24px) saturate(190%);box-shadow:var(--glass-sh),inset 0 1px 0 rgba(255,255,255,.5)}
+.pane .comp textarea{flex:1;min-width:0;min-height:0;max-height:120px;height:44px;resize:none;border:0;background:transparent;padding:11px 10px;line-height:1.35;border-radius:18px;font:inherit;color:inherit}
+.pane .comp textarea:focus{outline:0}
+.gb{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.35),rgba(255,255,255,.06)),var(--glass);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 3px 10px rgba(20,30,60,.16);transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.gb:active{transform:scale(.88)}
+.gb svg{width:22px;height:22px;fill:none;stroke-width:1.9}
+.gb svg .a{stroke:var(--brand)}.gb svg .b{stroke:var(--brand2)}
+.gb.go{background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:rgba(255,255,255,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 6px 16px rgba(47,91,255,.35)}
+.gb.go svg{stroke:#fff}
+#rbar:not(:empty){position:absolute;left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:14;border-radius:16px;overflow:hidden}
+.b{white-space:pre-wrap;word-break:break-word}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -680,7 +705,7 @@ function liveSection(r) {
   if (r === "prefs") return viewPrefs();
   return liveBase(r);
 }
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey) { e.preventDefault(); s4act("send"); } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "cs") s3act("search"); if (e.key === "Enter" && e.target.id === "mi" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); s4act("send"); } });
 /* ---------- Stage 4: private messaging (polling now; Realtime replaces polling in Stage 5) ---------- */
 const chat = { people: {}, shown: new Set(), shownFor: null, react: {}, rcpt: {}, unread: {}, recent: [], convos: [], active: null, msgs: [], pending: [], more: false, limit: 50, sel: null, replyTo: null, editing: null, loaded: false };
 let mcols = "id,conversation_id,sender_id,body,reply_to,created_at,edited_at,deleted_at,media_path,expires_at,media_meta";
@@ -702,7 +727,7 @@ async function loadConvos() {
     const o = (oth || []).find(x => x.conversation_id === id), other = people.find(p => p.id === (o && o.user_id));
     return other ? { id, other, last: (ms || []).find(m => m.conversation_id === id), disap: ((cv || []).find(x => x.id === id) || {}).disappear_seconds || null } : null;
   }).filter(Boolean).sort((a, b) => new Date(b.last ? b.last.created_at : 0) - new Date(a.last ? a.last.created_at : 0));
-  chat.recent = ms || []; await syncAcks();
+  chat.recent = ms || []; await syncAcks(); syncTypingChans();
 }
 async function fetchActive() {
   const cid = chat.active; if (!cid || cid === "updates") return;
@@ -714,8 +739,8 @@ async function fetchActive() {
 function listHtml() {
   const q = ((document.getElementById("cq") || {}).value || "").toLowerCase();
   const rows = chat.convos.filter(c => c.other.full_name.toLowerCase().includes(q)).map(c => {
-    const l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
-    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${c.isGroup ? avatar(c.other.full_name, "", c.other.avatar_url) : `<span data-prof="${c.other.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}</span>`}<div class="t"><b><span class="nm">${esc(c.other.full_name)}${badges(c.other)}</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span>${esc(prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
+    const tp = typ[c.id], live = tp && tp.until > Date.now(), l = c.last, prev = l ? (l.deleted_at ? "Deleted message" : (l.sender_id === uid() ? "You: " : "") + l.body) : "No messages yet";
+    return `<button class="item ${chat.active === c.id ? "on" : ""}" data-s4="open" data-id="${c.id}">${c.isGroup ? avatar(c.other.full_name, "", c.other.avatar_url) : `<span data-prof="${c.other.id}">${avatar(c.other.full_name, "", c.other.avatar_url)}</span>`}<div class="t"><b><span class="nm">${esc(c.other.full_name)}${badges(c.other)}</span><small>${l ? fmtT(l.created_at) : ""}</small></b><span${live ? ' style="color:var(--brand2);font-weight:700"' : ""}>${esc(live ? (tp.kind === "recording" ? "recording voice message…" : (c.isGroup ? "someone is typing…" : "typing…")) : prev)}</span></div>${chat.unread[c.id] ? `<span class="pill">${chat.unread[c.id]}</span>` : ""}</button>`;
   }).join("");
   return updRow(q) + (rows || `<div class="empty"><h3>No conversations yet</h3>Find someone under Contacts and tap Message to start one.</div>`);
 }
@@ -747,7 +772,7 @@ function paneHtml() {
   if (chat.active === "updates") return updPaneHtml();
   const c = chat.convos.find(x => x.id === chat.active);
   if (!c) return `<div class="empty"><h3>Select a conversation</h3>Pick a chat, or find someone under Contacts to start one.</div>`;
-  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button><span ${c.isGroup ? `data-grp="${c.group.id}"` : `data-prof="${c.other.id}"`} role="link" tabindex="0" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer">${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></span>${c.isGroup ? "" : `<button class="icon-btn" data-s4="disap" aria-label="Disappearing messages">${ic("timer")}</button>`}</div><div id="dbar">${dbarHtml(c)}</div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div>${canPost(c) ? "" : `<div class="hint" style="padding:12px">${c.restricted ? "You’re restricted from posting in this group." : "Only admins can post here. You can react to posts."}</div>`}<div class="comp"${canPost(c) ? "" : " hidden"}><button class="icon-btn" data-s4="attach" aria-label="Send a photo">${ic("image")}</button><input type="file" id="mf" accept="image/*" multiple hidden><button class="icon-btn" data-s4="mic" aria-label="Record a voice message">${ic("mic")}</button><input type="text" id="mi" maxlength="4000" placeholder="Write a message" aria-label="Message"><button class="btn p" data-s4="send" aria-label="Send">${ic("send")}</button></div><div class="hint">✓ Sent, ✓✓ Delivered and Read appear only when the other person’s app confirms it.</div>`;
+  return `<div class="ph"><button class="icon-btn back" data-back aria-label="Back to chats">${ic("back")}</button><span ${c.isGroup ? `data-grp="${c.group.id}"` : `data-prof="${c.other.id}"`} role="link" tabindex="0" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer">${avatar(c.other.full_name, "sm", c.other.avatar_url)}<div class="t"><b>${esc(c.other.full_name)}${badges(c.other)}</b><small id="psub">${subText(c)}</small></div></span>${c.isGroup ? "" : `<button class="icon-btn" data-s4="disap" aria-label="Disappearing messages">${ic("timer")}</button>`}</div><div id="dbar">${dbarHtml(c)}</div><div class="msgs" id="msgs">${msgsHtml(c)}</div><div id="rbar" style="background:var(--surface)">${rbarHtml()}</div>${canPost(c) ? "" : `<div class="hint" style="padding:12px">${c.restricted ? "You’re restricted from posting in this group." : "Only admins can post here. You can react to posts."}</div>`}<div class="comp"${canPost(c) ? "" : " hidden"}><button class="gb" data-s4="attach" aria-label="Send a photo">${GI.photo}</button><input type="file" id="mf" accept="image/*" multiple hidden><button class="gb" data-s4="mic" aria-label="Record a voice message">${GI.mic}</button><textarea id="mi" rows="1" maxlength="4000" placeholder="Write a message" aria-label="Message"></textarea><button class="gb go" data-s4="send" aria-label="Send">${GI.send}</button></div>`;
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
@@ -808,16 +833,16 @@ async function s4act(a, id) {
     const body = inp.value.trim(); if (!body) return;
     if (chat.editing) {
       const { error } = await client().from("messages").update({ body, edited_at: new Date().toISOString() }).eq("id", chat.editing);
-      if (error) return alert("Couldn’t save the edit."); chat.editing = null; inp.value = ""; await fetchActive(); await loadConvos(); paintList(); return paintThread(false);
+      if (error) return alert("Couldn’t save the edit."); chat.editing = null; inp.value = ""; fitMi(inp); await fetchActive(); await loadConvos(); paintList(); return paintThread(false);
     }
-    inp.value = "";
+    inp.value = ""; fitMi(inp);
     const m = { id: crypto.randomUUID(), conversation_id: chat.active, sender_id: uid(), body, reply_to: chat.replyTo, created_at: new Date().toISOString(), status: "sending" };
     chat.replyTo = null; chat.pending.push(m); trySend(m);
   }
   else if (a === "retry") { const m = chat.pending.find(x => x.id === id); if (m) trySend(m); }
   else if (a === "sel") { chat.sel = chat.sel === id ? null : id; paintThread(false); }
   else if (a === "reply") { chat.replyTo = id; chat.editing = null; chat.sel = null; paintThread(false); document.getElementById("mi").focus(); }
-  else if (a === "edit") { const m = find(id); if (!m) return; chat.editing = id; chat.replyTo = null; chat.sel = null; paintThread(false); const i = document.getElementById("mi"); i.value = m.body; i.focus(); }
+  else if (a === "edit") { const m = find(id); if (!m) return; chat.editing = id; chat.replyTo = null; chat.sel = null; paintThread(false); const i = document.getElementById("mi"); i.value = m.body; fitMi(i); i.focus(); }
   else if (a === "cancel") { chat.editing = chat.replyTo = null; const i = document.getElementById("mi"); if (i) i.value = ""; paintThread(false); }
   else if (a === "copy") {
     const m = find(id); chat.sel = null; paintThread(false); if (!m) return;
@@ -911,14 +936,14 @@ async function s4act(a, id) {
   }
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-sel]"); if (b && !e.target.closest("button") && !e.target.closest(".pic") && !e.target.closest("a") && !e.target.closest("[data-wave]")) s4act("sel", b.dataset.sel); });
-document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); if (e.target.id === "mi") sendTyping(); });
+document.addEventListener("input", e => { if (e.target.id === "cq") paintList(); if (e.target.id === "mi") { sendTyping(); fitMi(e.target); } });
 setInterval(async () => {
   if (document.hidden || !state.session || location.hash !== "#chats") return;
   await loadConvos(); await fetchActive(); paintList(); paintThread(false);
 }, 20000); // safety net only; Realtime delivers messages instantly
 
 /* ---------- Stage 5: Realtime, receipts, typing, presence ---------- */
-const rt = { db: null, pres: null, typ: null, lastTyp: 0, online: new Set(), typingUntil: 0, debounce: null, acked: new Set(), read: new Set(), uidFor: null };
+const rt = { typs: {}, typingKind: "typing", db: null, pres: null, typ: null, lastTyp: 0, online: new Set(), typingUntil: 0, debounce: null, acked: new Set(), read: new Set(), uidFor: null };
 const ticks = m => { const r = chat.rcpt[m.id]; return r && r.read_at ? `<span style="color:var(--brand2)">✓✓ Read</span>` : r && r.delivered_at ? "✓✓ Delivered" : "✓ Sent"; };
 const readingNow = () => document.visibilityState === "visible" && location.hash === "#chats" && !!chat.active && (state.open || innerWidth >= 900);
 function startRealtime() {
@@ -942,20 +967,21 @@ function startRealtime() {
   loadNtf();
 }
 function stopRealtime() {
-  if (sb) [rt.db, rt.pres, rt.typ].forEach(ch => ch && sb.removeChannel(ch));
+  if (sb) [rt.db, rt.pres, ...Object.values(rt.typs)].forEach(ch => ch && sb.removeChannel(ch));
+  rt.typs = {};
   rt.db = rt.pres = rt.typ = null; rt.online = new Set(); rt.uidFor = null; rt.status = null; ntf.list = []; rt.acked.clear(); rt.read.clear();
 }
 function syncPresence() { if (!rt.pres) return; (!s3.settings || s3.settings.show_online !== false) ? rt.pres.track({ at: Date.now() }) : rt.pres.untrack(); }
 function refreshSoon() { clearTimeout(rt.debounce); rt.debounce = setTimeout(async () => { await loadConvos(); await fetchActive(); paintList(); paintThread(false); }, 250); }
-function joinTyping(cid) {
+function joinTypingOld(cid) {
   if (rt.typ && sb) { sb.removeChannel(rt.typ); rt.typ = null; }
   if (!cid || cid === "updates" || !state.session) return;
   rt.typ = client().channel("typing:" + cid).on("broadcast", { event: "typing" }, ({ payload }) => {
     if (payload && payload.u !== uid()) { rt.typingUntil = Date.now() + 3500; paintSub(); setTimeout(paintSub, 3600); }
   }).subscribe();
 }
-function sendTyping() { if (!rt.typ || Date.now() - rt.lastTyp < 2000) return; rt.lastTyp = Date.now(); rt.typ.send({ type: "broadcast", event: "typing", payload: { u: uid() } }); }
-function subText(c) { if (c.isGroup) return Date.now() < rt.typingUntil ? "someone is typing…" : esc(gmode(c.group.mode)); return Date.now() < rt.typingUntil ? "typing…" : rt.online.has(c.other.id) ? "Online" : "@" + esc(c.other.username); }
+function sendTyping() { if (!rt.typ || Date.now() - rt.lastTyp < 2000) return; rt.lastTyp = Date.now(); rt.typ.send({ type: "broadcast", event: "typing", payload: { u: uid(), k: "typing" } }); }
+function subText(c) { if (c.isGroup) return Date.now() < rt.typingUntil ? "someone is typing…" : esc(gmode(c.group.mode)); return Date.now() < rt.typingUntil ? (rt.typingKind === "recording" ? "recording voice message…" : "typing…") : rt.online.has(c.other.id) ? "Online" : "@" + esc(c.other.username); }
 function paintSub() { const el = document.getElementById("psub"), c = chat.convos.find(x => x.id === chat.active); if (el && c) el.innerHTML = subText(c); }
 async function fetchRcpt() {
   const ids = chat.msgs.filter(m => m.sender_id === uid()).map(m => m.id); if (!ids.length) return;
@@ -1755,7 +1781,7 @@ async function recStart() {
   rec.mr.onerror = () => { flash("Recording stopped", "Something interrupted the recording."); recCancel(); };
   try { const AC = window.AudioContext || window.webkitAudioContext; rec.ctx = new AC(); if (rec.ctx.resume) rec.ctx.resume(); const src = rec.ctx.createMediaStreamSource(rec.stream); rec.an = rec.ctx.createAnalyser(); rec.an.fftSize = 256; src.connect(rec.an); rec.buf = new Uint8Array(rec.an.fftSize); } catch (e) { rec.an = null; }
   rec.mr.start(1000); rec.active = true; rec.starting = false; rec.stage = "recording"; rec.paused = false; rec.acc = 0; rec.t0 = Date.now(); rec.cid = chat.active;
-  rec.timer = setInterval(() => { const el = document.getElementById("rtime"); if (el) el.textContent = fmtDur(recSecs()); if (recSecs() >= MAXREC) { flash("5 minute limit", "Recording stopped. Review it, then send."); recStop(); } }, 200);
+  rec.timer = setInterval(() => { recPing(); const el = document.getElementById("rtime"); if (el) el.textContent = fmtDur(recSecs()); if (recSecs() >= MAXREC) { flash("5 minute limit", "Recording stopped. Review it, then send."); recStop(); } }, 200);
   rec.samp = setInterval(recSample, 90); mountRec();
 }
 function recSample() {
@@ -1818,13 +1844,13 @@ function mountRec() {
   comp.style.display = "none";
   let el = document.getElementById("recbar"); if (!el) { el = document.createElement("div"); el.id = "recbar"; comp.insertAdjacentElement("afterend", el); }
   el.className = "comp"; el.style.alignItems = "center";
-  const trash = a => `<button class="icon-btn" data-s4="${a}" aria-label="Delete recording" style="color:#e5484d">${ic("trash")}</button>`;
+  const trash = a => `<button class="gb" data-s4="${a}" aria-label="Delete recording" style="color:#e5484d">${ic("trash")}</button>`;
   if (rec.stage === "review") {
     const r = rec.rv, w = r.wave || DEFAULT_WAVE;
-    el.innerHTML = `${trash("revdel")}<button class="vbtn" id="rvplay" data-s4="revplay" aria-label="Play preview" style="background:var(--surface2);color:var(--text)">${ic("play")}</button><div class="vw" data-wave="review" aria-label="Preview position" style="color:var(--brand)">${w.map(v => `<i style="height:${Math.max(12, v)}%;opacity:.38"></i>`).join("")}</div><span id="rvtime" style="font-size:12px;min-width:68px;text-align:right">0:00 / ${fmtDur(r.secs)}</span><button class="btn p" data-s4="revsend" aria-label="Send voice message" style="padding:10px 14px">${ic("send")}</button>`;
+    el.innerHTML = `${trash("revdel")}<button class="vbtn" id="rvplay" data-s4="revplay" aria-label="Play preview" style="background:var(--surface2);color:var(--text)">${ic("play")}</button><div class="vw" data-wave="review" aria-label="Preview position" style="color:var(--brand)">${w.map(v => `<i style="height:${Math.max(12, v)}%;opacity:.38"></i>`).join("")}</div><span id="rvtime" style="font-size:12px;min-width:68px;text-align:right">0:00 / ${fmtDur(r.secs)}</span><button class="gb go" data-s4="revsend" aria-label="Send voice message">${ic("send")}</button>`;
     return;
   }
-  el.innerHTML = `${trash("reccancel")}<span style="display:flex;align-items:center;gap:8px;flex:1;min-width:0"><i style="width:10px;height:10px;flex:none;border-radius:50%;background:${rec.paused ? "#9aa5c3" : "#e5484d"};${rec.paused ? "" : "animation:pulse .8s ease infinite alternate"}"></i><b id="rtime" style="min-width:38px">${fmtDur(recSecs())}</b><span id="lwave" class="vw" style="height:28px;color:var(--brand2);cursor:default">${Array.from({ length: 28 }, () => '<i style="height:8%"></i>').join("")}</span></span><button class="icon-btn" data-s4="recpause" aria-label="${rec.paused ? "Resume recording" : "Pause recording"}">${ic(rec.paused ? "play" : "pause")}</button><button class="btn p" data-s4="recstop" aria-label="Stop recording" style="padding:10px 14px">${ic("stop")}</button>`;
+  el.innerHTML = `${trash("reccancel")}<span style="display:flex;align-items:center;gap:8px;flex:1;min-width:0"><i style="width:10px;height:10px;flex:none;border-radius:50%;background:${rec.paused ? "#9aa5c3" : "#e5484d"};${rec.paused ? "" : "animation:pulse .8s ease infinite alternate"}"></i><b id="rtime" style="min-width:38px">${fmtDur(recSecs())}</b><span id="lwave" class="vw" style="height:28px;color:var(--brand2);cursor:default">${Array.from({ length: 28 }, () => '<i style="height:8%"></i>').join("")}</span></span><button class="gb" data-s4="recpause" aria-label="${rec.paused ? "Resume recording" : "Pause recording"}">${ic(rec.paused ? "play" : "pause")}</button><button class="gb go" data-s4="recstop" aria-label="Stop recording">${ic("stop")}</button>`;
 }
 function unmountRec() { const el = document.getElementById("recbar"); if (el) el.remove(); const comp = document.querySelector(".comp"); if (comp) comp.style.display = ""; }
 /* sending */
@@ -1899,6 +1925,27 @@ async function loadRecent(reset) {
 }
 const memberRow = p => `<button class="item card" style="margin-bottom:8px" data-s6="upick" data-id="${p.id}">${avatar(p.full_name, "", p.avatar_url)}<div class="t"><b><span class="nm">${esc(p.full_name)}${badges(p)}</span><small>${new Date(p.created_at).toLocaleDateString()}</small></b><span>@${esc(p.username)} · joined ${ago(p.created_at)}</span></div>${stBadge(p) !== "Active" ? `<span class="pill">${stBadge(p)}</span>` : ""}</button>`;
 const membersAdminHtml = () => `${noteSup()}<p class="muted" style="margin-bottom:12px">${dash.mTotal} registered users, newest first. Tap anyone to open their profile and actions.</p>${dash.members.length ? dash.members.map(memberRow).join("") : '<p class="muted">Loading…</p>'}${dash.mDone ? "" : '<button class="btn s" data-s6="mmore" style="width:100%">Load more</button>'}`;
+/* ---------- Composer icons, typing and recording seen from anywhere ---------- */
+const GI = {
+  photo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="a" x="3" y="4.5" width="18" height="15" rx="5"/><circle class="b" cx="9" cy="10" r="1.7"/><path class="a" d="M4.5 17l4.6-4.4 3.4 3.2 2.6-2.4 4.4 3.6"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect class="a" x="9" y="3" width="6" height="11.5" rx="3"/><path class="a" d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path class="b" d="M12 18v3"/><path class="b" d="M3 9.5v2M21 9.5v2"/></svg>',
+  send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 11.6L19.5 4.5l-4.4 15-3.3-6.2z" stroke-linejoin="round"/></svg>'
+};
+const typ = {};   // conversation id -> { until, kind } for people typing or recording right now
+function fitMi(el) { if (!el) return; el.style.height = "44px"; el.style.height = Math.min(120, Math.max(44, el.scrollHeight)) + "px"; }
+function typChan(cid) {
+  if (rt.typs[cid]) return rt.typs[cid];
+  const ch = client().channel("typing:" + cid).on("broadcast", { event: "typing" }, ({ payload }) => {
+    if (!payload || payload.u === uid()) return;
+    const kind = payload.k === "recording" ? "recording" : "typing"; typ[cid] = { until: Date.now() + 3500, kind };
+    if (cid === chat.active) { rt.typingUntil = typ[cid].until; rt.typingKind = kind; paintSub(); setTimeout(paintSub, 3600); }
+    paintList(); setTimeout(paintList, 3600);
+  }).subscribe();
+  rt.typs[cid] = ch; return ch;
+}
+function syncTypingChans() { if (!state.session) return; chat.convos.slice(0, 30).forEach(c => typChan(c.id)); }
+function joinTyping(cid) { rt.typ = !cid || cid === "updates" || !state.session ? null : typChan(cid); }
+function recPing() { if (rec.stage !== "recording" || rec.paused || !rt.typ || Date.now() - rt.lastTyp < 2000) return; rt.lastTyp = Date.now(); rt.typ.send({ type: "broadcast", event: "typing", payload: { u: uid(), k: "recording" } }); }
 theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
