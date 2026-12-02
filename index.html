@@ -1961,7 +1961,7 @@ async function svApi(body) {
   try {
     const tok = (await client().auth.getSession()).data.session.access_token;
     const r = await fetch(config.supabaseUrl + "/functions/v1/paystack", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok, apikey: config.supabaseAnonKey }, body: JSON.stringify(body) });
-    return { ok: r.ok, j: await r.json().catch(() => ({})) };
+    return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
   } catch (e) { return { ok: false, j: { error: "Network problem. Please try again." } }; }
 }
 async function probeProfile() { const { error } = await client().from("profiles").select("verified_until").limit(1); if (error) cols = cols.replace(",verified_until", ""); }
@@ -2003,9 +2003,9 @@ function svResume() { let ref = null; try { ref = localStorage.getItem("shigo-sv
 async function s10act(a, id) {
   if (a === "sub") {
     if (sv.busy) return; sv.busy = id; sv.note = ""; sv.result = null; render();
-    const { ok, j } = await svApi({ action: "init", plan: id });
+    const { ok, status, j } = await svApi({ action: "init", plan: id });
     if (ok && j.url) { location.href = j.url; return; }
-    sv.busy = null; sv.note = j.error || "Couldn’t start the payment."; render();
+    sv.busy = null; sv.note = j.error || (j.message ? "Server said: " + j.message : "Couldn’t start the payment.") + " (code " + (status || "none") + ")"; render();
   }
   else if (a === "cancel") {
     if (!confirm("Stop automatic renewal? Your badge stays active until " + fmtD(sv.sub && sv.sub.verified_until) + ".")) return;
