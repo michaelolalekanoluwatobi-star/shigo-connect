@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Paystack test and live plans (SQL)</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- 0020: keep Paystack TEST and LIVE plans separate. Safe to run more than once. Nothing is deleted.
+-- Paystack test and live are two different worlds: a plan code made in test mode does not exist in live mode.
+-- Existing rows were all made in test mode, so they are labelled &#x27;test&#x27; and stay working for test mode.
+alter table public.sv_plans add column if not exists mode text not null default &#x27;test&#x27;;
+alter table public.sv_plans drop constraint if exists sv_plans_mode_check;
+alter table public.sv_plans add constraint sv_plans_mode_check check (mode in (&#x27;test&#x27;,&#x27;live&#x27;));
+alter table public.sv_plans drop constraint if exists sv_plans_pkey;
+alter table public.sv_plans add primary key (mode, key);
+alter table public.sv_payments add column if not exists mode text not null default &#x27;test&#x27;;
+select mode, count(*) as plans from public.sv_plans group by mode;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>
