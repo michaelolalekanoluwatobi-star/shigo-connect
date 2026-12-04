@@ -51,6 +51,18 @@
  ]
 }
 </script>
+<script>
+/* Moved: the old GitHub Pages address now forwards to the current site. Change NEW_SITE here if the address ever changes again. */
+(function () {
+  var NEW_SITE = "https://shigo-connect.pages.dev/";
+  if (!/\.github\.io$/.test(location.hostname)) return;
+  try {
+    if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (r) { r.forEach(function (x) { x.unregister(); }); });
+    if (window.caches) caches.keys().then(function (k) { k.forEach(function (x) { caches.delete(x); }); });
+  } catch (e) {}
+  location.replace(NEW_SITE + location.search + location.hash);
+})();
+</script>
 <script>try{var t=localStorage.getItem("shigo-theme");if(t&&t!=="system")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#0b1020"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Shigo">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
@@ -1391,7 +1403,7 @@ async function s6act(a, id) {
   else if (a === "upick") { dash.from = dash.tab === "users" ? null : dash.tab; await loadUser(id); }
   else if (a === "uback") { dash.user = null; if (dash.from) { dash.tab = dash.from; dash.from = null; } }
   else if (a === "mmore") await loadRecent(false);
-  else if (a === "svsetup") { const { ok, j } = await svApi({ action: "setup" }); flash(ok ? "Plans ready" : "Setup failed", ok ? "Monthly, quarterly and yearly plans exist on Paystack." : (j.error || "Check the function and secret key.")); }
+  else if (a === "svsetup") { const { ok, j } = await svApi({ action: "setup" }); flash(ok ? (j.mode === "live" ? "LIVE plans ready" : "Test plans ready") : "Setup failed", ok ? "Monthly, quarterly and yearly plans exist in Paystack " + (j.mode || "") + " mode." : (j.error || "Check the function and secret key.")); }
   else if (a === "ubadge") {
     const reason = prompt("Reason (recorded in the history):"); if (reason === null) return;
     const { error } = await c.rpc("admin_set_badge", { p_target: dash.user.id, p_badge: id === "none" ? null : id, p_reason: reason });
