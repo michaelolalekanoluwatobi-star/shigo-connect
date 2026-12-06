@@ -1,0 +1,198 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Phase 3 Part B (SQL)</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- PHASE 3, PART B: separate Professional entitlement + billing tables, mode setting, safe public view, mutual-friends check.
+-- Run PART A first. Additive only. The existing Shigo Verified tables (sv_*), its function, Paystack and webhooks are NOT touched.
+
+-- ===== 0023: Professional billing, completely separate from Shigo Verified =====
+alter table public.profiles add column if not exists pro_until timestamptz;   -- Professional paid-until date. profiles.verified_until stays Verified-only.
+grant select (pro_until) on public.profiles to authenticated;
+
+create table if not exists public.pro_plans (
+  mode text not null check (mode in (&#x27;test&#x27;,&#x27;live&#x27;)),
+  key text not null check (key in (&#x27;monthly&#x27;,&#x27;quarterly&#x27;,&#x27;yearly&#x27;)),
+  code text not null,
+  created_at timestamptz not null default now(),
+  primary key (mode, key));
+create table if not exists public.pro_subscriptions (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  plan text,
+  status text not null default &#x27;inactive&#x27; check (status in (&#x27;inactive&#x27;,&#x27;active&#x27;,&#x27;non_renewing&#x27;,&#x27;past_due&#x27;,&#x27;expired&#x27;,&#x27;cancelled&#x27;)),
+  started_at timestamptz,
+  pro_until timestamptz,
+  next_billing timestamptz,
+  auto_renew boolean not null default false,
+  customer_code text,
+  subscription_code text,
+  last_reference text,
+  updated_at timestamptz not null default now());
+create table if not exists public.pro_payments (
+  id uuid primary key default gen_random_uuid(),
+  reference text not null unique,
+  user_id uuid references public.profiles(id) on delete set null,
+  plan text,
+  amount_kobo int,
+  currency text not null default &#x27;NGN&#x27;,
+  paystack_id bigint,
+  status text not null default &#x27;pending&#x27; check (status in (&#x27;pending&#x27;,&#x27;success&#x27;,&#x27;failed&#x27;,&#x27;abandoned&#x27;,&#x27;rejected&#x27;)),
+  kind text not null default &#x27;initial&#x27; check (kind in (&#x27;initial&#x27;,&#x27;renewal&#x27;)),
+  email text,
+  mode text not null default &#x27;test&#x27; check (mode in (&#x27;test&#x27;,&#x27;live&#x27;)),
+  verified_at timestamptz,
+  period_start timestamptz,
+  period_end timestamptz,
+  created_at timestamptz not null default now());
+create index if not exists pro_payments_user_idx on public.pro_payments (user_id, created_at desc);
+create index if not exists pro_subscriptions_code_idx on public.pro_subscriptions (customer_code);
+
+alter table public.pro_plans enable row level security;
+alter table public.pro_subscriptions enable row level security;
+alter table public.pro_payments enable row level security;
+revoke all on public.pro_plans, public.pro_subscriptions, public.pro_payments from anon, authenticated;
+grant all on public.pro_plans, public.pro_subscriptions, public.pro_payments to service_role;
+grant select on public.pro_subscriptions, public.pro_payments to authenticated;
+drop policy if exists pro_sub_read on public.pro_subscriptions;
+create policy pro_sub_read on public.pro_subscriptions for select to authenticated using (user_id = auth.uid() or public.has_perm(&#x27;payments.view&#x27;));
+drop policy if exists pro_pay_read on public.pro_payments;
+create policy pro_pay_read on public.pro_payments for select to authenticated using (user_id = auth.uid() or public.has_perm(&#x27;payments.view&#x27;));
+
+-- One atomic step, same safety as the Shigo Verified one: confirm a payment exactly once, extend ONLY the Professional date.
+create or replace function public.pro_apply_payment(p_user uuid, p_plan text, p_reference text, p_paystack_id bigint, p_amount int, p_currency text,
+  p_email text, p_customer text, p_months int, p_kind text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cur timestamptz; base timestamptz; fin timestamptz; st text;
+begin
+  insert into pro_payments (reference, user_id, plan, amount_kobo, currency, status, email, kind)
+    values (p_reference, p_user, p_plan, p_amount, p_currency, &#x27;pending&#x27;, p_email, p_kind) on conflict (reference) do nothing;
+  select status into st from pro_payments where reference = p_reference for update;
+  if st = &#x27;success&#x27; then return jsonb_build_object(&#x27;granted&#x27;, false); end if;
+  select pro_until into cur from pro_subscriptions where user_id = p_user for update;
+  base := greatest(now(), coalesce(cur, now()));
+  fin := base + make_interval(months =&gt; p_months);
+  update pro_payments set status = &#x27;success&#x27;, paystack_id = p_paystack_id, amount_kobo = p_amount, currency = p_currency,
+    verified_at = now(), period_start = base, period_end = fin where reference = p_reference;
+  insert into pro_subscriptions (user_id, plan, status, started_at, pro_until, next_billing, auto_renew, customer_code, last_reference, updated_at)
+    values (p_user, p_plan, &#x27;active&#x27;, now(), fin, fin, true, p_customer, p_reference, now())
+  on conflict (user_id) do update set
+    plan = excluded.plan,
+    status = case when p_kind = &#x27;renewal&#x27; and not pro_subscriptions.auto_renew then &#x27;non_renewing&#x27; else &#x27;active&#x27; end,
+    pro_until = excluded.pro_until,
+    next_billing = case when p_kind = &#x27;renewal&#x27; and not pro_subscriptions.auto_renew then null else excluded.pro_until end,
+    auto_renew = case when p_kind = &#x27;initial&#x27; then true else pro_subscriptions.auto_renew end,
+    customer_code = coalesce(excluded.customer_code, pro_subscriptions.customer_code),
+    last_reference = excluded.last_reference,
+    started_at = case when pro_subscriptions.status in (&#x27;active&#x27;,&#x27;non_renewing&#x27;,&#x27;past_due&#x27;) and pro_subscriptions.pro_until &gt; now() then pro_subscriptions.started_at else now() end,
+    updated_at = now();
+  update profiles set pro_until = fin where id = p_user;
+  return jsonb_build_object(&#x27;granted&#x27;, true, &#x27;pro_until&#x27;, fin);
+end $$;
+revoke all on function public.pro_apply_payment(uuid,text,text,bigint,int,text,text,text,int,text) from public, anon, authenticated;
+grant execute on function public.pro_apply_payment(uuid,text,text,bigint,int,text,text,text,int,text) to service_role;
+
+-- Can this person publish professional content right now? Approved + paid + not suspended + publishing not disabled + account active.
+create or replace function public.pro_can_publish(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from pro_profiles p join pro_subscriptions s on s.user_id = p.owner_id join profiles u on u.id = p.owner_id
+    where p.owner_id = uid and p.verification_status = &#x27;approved&#x27; and not p.publishing_disabled and s.pro_until &gt; now()
+      and (u.account_status = &#x27;active&#x27; or (u.account_status = &#x27;suspended&#x27; and u.suspended_until &lt; now())))
+$$;
+revoke all on function public.pro_can_publish(uuid) from public, anon;
+grant execute on function public.pro_can_publish(uuid) to authenticated;
+
+-- Public face of a professional: no owner id, no payment details. The red badge needs approval AND an active paid period (payment alone never grants it).
+create or replace view public.pro_public as
+select p.id, p.handle::text as handle, p.display_name, p.category, p.bio, p.location, p.website, p.portfolio_url, p.contact_info, p.services,
+       p.avatar_url, p.cover_url, p.created_at,
+       (p.verification_status = &#x27;approved&#x27; and coalesce(s.pro_until, &#x27;epoch&#x27;::timestamptz) &gt; now()) as badge_active
+from public.pro_profiles p left join public.pro_subscriptions s on s.user_id = p.owner_id
+where p.verification_status = &#x27;approved&#x27;;
+revoke all on public.pro_public from anon, authenticated;
+grant select on public.pro_public to authenticated;
+
+-- Everything the owner needs about their own professional account, in one call.
+create or replace function public.my_pro() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(&#x27;profile&#x27;, to_jsonb(p) - &#x27;owner_id&#x27;,
+    &#x27;application&#x27;, (select to_jsonb(a) - &#x27;reviewed_by&#x27; from pro_applications a where a.pro_id = p.id order by a.submitted_at desc limit 1),
+    &#x27;subscription&#x27;, (select to_jsonb(s) - &#x27;customer_code&#x27; - &#x27;subscription_code&#x27; from pro_subscriptions s where s.user_id = p.owner_id),
+    &#x27;can_publish&#x27;, public.pro_can_publish(p.owner_id))
+  from pro_profiles p where p.owner_id = auth.uid()
+$$;
+revoke all on function public.my_pro() from public, anon;
+grant execute on function public.my_pro() to authenticated;
+
+-- Status label tidy-up (display only; the date is the real boundary).
+do $$ begin
+  create extension if not exists pg_cron;
+  perform cron.schedule(&#x27;shigo-expire-pro&#x27;, &#x27;23 * * * *&#x27;,
+    $c$ update public.pro_subscriptions set status = &#x27;expired&#x27;, auto_renew = false, next_billing = null
+        where pro_until &lt; now() and status in (&#x27;active&#x27;,&#x27;non_renewing&#x27;,&#x27;past_due&#x27;); $c$);
+exception when others then raise notice &#x27;pg_cron could not be enabled: %&#x27;, sqlerrm;
+end $$;
+
+-- ===== 0024: Personal / Professional mode =====
+alter table public.user_settings add column if not exists active_mode text not null default &#x27;personal&#x27;;
+alter table public.user_settings drop constraint if exists user_settings_active_mode_check;
+alter table public.user_settings add constraint user_settings_active_mode_check check (active_mode in (&#x27;personal&#x27;,&#x27;professional&#x27;));
+-- Professional mode is only possible for an approved account. A suspended or revoked account falls back to personal automatically.
+create or replace function public.my_mode() returns text
+language sql stable security definer set search_path = public as $$
+  select case when s.active_mode = &#x27;professional&#x27; and exists (select 1 from pro_profiles p where p.owner_id = auth.uid() and p.verification_status = &#x27;approved&#x27;)
+              then &#x27;professional&#x27; else &#x27;personal&#x27; end
+  from user_settings s where s.user_id = auth.uid()
+$$;
+create or replace function public.set_mode(p_mode text) returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception &#x27;Please sign in.&#x27;; end if;
+  if p_mode not in (&#x27;personal&#x27;, &#x27;professional&#x27;) then raise exception &#x27;Invalid mode.&#x27;; end if;
+  if p_mode = &#x27;professional&#x27; and not exists (select 1 from pro_profiles where owner_id = auth.uid() and verification_status = &#x27;approved&#x27;) then
+    raise exception &#x27;Professional mode isn’t available for your account.&#x27;; end if;
+  update user_settings set active_mode = p_mode where user_id = auth.uid();
+  return p_mode;
+end $$;
+revoke all on function public.my_mode(), public.set_mode(text) from public, anon;
+grant execute on function public.my_mode(), public.set_mode(text) to authenticated;
+
+-- ===== 0025: Friends = mutual contacts (both people saved each other, neither has blocked the other) =====
+create index if not exists contacts_reverse_idx on public.contacts (contact_id, owner_id);
+-- Only answers for pairs that include the caller, so nobody can probe other people&#x27;s relationships.
+create or replace function public.is_friend(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() in (a, b) and a &lt;&gt; b
+     and exists (select 1 from contacts where owner_id = a and contact_id = b)
+     and exists (select 1 from contacts where owner_id = b and contact_id = a)
+     and not exists (select 1 from blocked_users x where (x.blocker_id = a and x.blocked_id = b) or (x.blocker_id = b and x.blocked_id = a))
+$$;
+create or replace function public.my_friends() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select c.contact_id from contacts c
+  where c.owner_id = auth.uid()
+    and exists (select 1 from contacts r where r.owner_id = c.contact_id and r.contact_id = c.owner_id)
+    and not exists (select 1 from blocked_users x where (x.blocker_id = c.owner_id and x.blocked_id = c.contact_id) or (x.blocker_id = c.contact_id and x.blocked_id = c.owner_id))
+$$;
+revoke all on function public.is_friend(uuid, uuid), public.my_friends() from public, anon;
+grant execute on function public.is_friend(uuid, uuid), public.my_friends() to authenticated;
+
+select (select count(*) from information_schema.columns where table_schema=&#x27;public&#x27; and table_name=&#x27;profiles&#x27; and column_name=&#x27;pro_until&#x27;) as pro_until_column_should_be_1,
+       to_regclass(&#x27;public.pro_public&#x27;) as public_view,
+       (select count(*) from public.sv_subscriptions) as verified_rows_untouched;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>

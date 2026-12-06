@@ -1,0 +1,271 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Phase 3 Part A (SQL)</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- PHASE 3, PART A: permission model + Shigo Professional identity, applications and private documents.
+-- Additive only: no existing table is dropped or rewritten, no existing row is changed. Safe to run more than once.
+-- Needs the earlier migrations (founder, moderation_log, notifications). The Paystack and Shigo Verified tables are not touched.
+
+-- ===== 0021: permissions (today only the founder holds them; moderators can be added later without code changes) =====
+create table if not exists public.admin_permissions (key text primary key, description text not null);
+create table if not exists public.admin_roles (
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  permission text not null references public.admin_permissions(key) on delete cascade,
+  granted_by uuid references public.profiles(id) on delete set null,
+  granted_at timestamptz not null default now(),
+  primary key (user_id, permission));
+alter table public.admin_permissions enable row level security;
+alter table public.admin_roles enable row level security;
+revoke all on public.admin_permissions, public.admin_roles from anon, authenticated;
+grant all on public.admin_permissions, public.admin_roles to service_role;
+insert into public.admin_permissions (key, description) values
+  (&#x27;pro.review&#x27;, &#x27;Review professional applications and documents&#x27;),
+  (&#x27;pro.suspend&#x27;, &#x27;Suspend, revoke or restore professional accounts&#x27;),
+  (&#x27;feed.moderate&#x27;, &#x27;Moderate Shigo Feed posts and comments&#x27;),
+  (&#x27;status.moderate&#x27;, &#x27;Moderate Shigo Status updates&#x27;),
+  (&#x27;reports.review&#x27;, &#x27;Review user reports&#x27;),
+  (&#x27;payments.view&#x27;, &#x27;View subscription and payment records&#x27;)
+on conflict (key) do nothing;
+
+-- The founder always passes. Any other account passes only with an explicit grant AND an active account.
+create or replace function public.has_perm(p_perm text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.is_admin()
+      or (public.is_active_user() and exists (select 1 from admin_roles r where r.user_id = auth.uid() and r.permission = p_perm))
+$$;
+revoke all on function public.has_perm(text) from public, anon;
+grant execute on function public.has_perm(text) to authenticated;
+
+-- Audit trail: keeps the previous and new state of every significant admin action.
+alter table public.moderation_log add column if not exists details jsonb;
+create or replace function public.log_admin(p_target uuid, p_action text, p_reason text, p_details jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into moderation_log (admin_id, target_id, action, reason, details) values (auth.uid(), p_target, p_action, left(p_reason, 500), p_details);
+end $$;
+revoke all on function public.log_admin(uuid, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.log_admin(uuid, text, text, jsonb) to service_role;
+
+-- ===== 0022: professional identity =====
+create or replace function public.pro_url_ok(u text) returns boolean language sql immutable as
+$$ select u is null or u = &#x27;&#x27; or u ~* &#x27;^https://[^[:space:]]{3,300}$&#x27; $$;
+
+create table if not exists public.pro_profiles (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null unique references public.profiles(id) on delete cascade,
+  handle citext not null unique check (handle ~ &#x27;^[a-z0-9_]{3,30}$&#x27;),
+  display_name text not null check (char_length(display_name) between 2 and 80),
+  category text not null check (char_length(category) between 2 and 60),
+  bio text not null default &#x27;&#x27; check (char_length(bio) &lt;= 500),
+  location text not null default &#x27;&#x27; check (char_length(location) &lt;= 80),
+  website text check (public.pro_url_ok(website)),
+  portfolio_url text check (public.pro_url_ok(portfolio_url)),
+  contact_info text not null default &#x27;&#x27; check (char_length(contact_info) &lt;= 200),
+  services text[] not null default &#x27;{}&#x27; check (cardinality(services) &lt;= 20),
+  avatar_url text,
+  cover_url text,
+  verification_status text not null default &#x27;pending&#x27; check (verification_status in (&#x27;draft&#x27;,&#x27;pending&#x27;,&#x27;more_info&#x27;,&#x27;approved&#x27;,&#x27;rejected&#x27;,&#x27;suspended&#x27;,&#x27;revoked&#x27;)),
+  publishing_disabled boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now());
+create index if not exists pro_profiles_status_idx on public.pro_profiles (verification_status);
+
+create table if not exists public.pro_applications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  pro_id uuid not null references public.pro_profiles(id) on delete cascade,
+  status text not null default &#x27;pending&#x27; check (status in (&#x27;pending&#x27;,&#x27;more_info&#x27;,&#x27;approved&#x27;,&#x27;rejected&#x27;)),
+  evidence_note text not null default &#x27;&#x27; check (char_length(evidence_note) &lt;= 2000),
+  reviewer_note text check (char_length(reviewer_note) &lt;= 1000),
+  reviewed_by uuid references public.profiles(id) on delete set null,
+  reviewed_at timestamptz,
+  submitted_at timestamptz not null default now(),
+  updated_at timestamptz not null default now());
+create unique index if not exists pro_app_one_open on public.pro_applications (user_id) where status in (&#x27;pending&#x27;,&#x27;more_info&#x27;);
+
+create table if not exists public.pro_documents (
+  id uuid primary key default gen_random_uuid(),
+  application_id uuid not null references public.pro_applications(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  path text not null unique,
+  kind text not null check (kind in (&#x27;identity&#x27;,&#x27;business_registration&#x27;,&#x27;portfolio&#x27;,&#x27;other&#x27;)),
+  mime text not null,
+  size_bytes int not null check (size_bytes between 1 and 10485760),
+  created_at timestamptz not null default now());
+
+alter table public.pro_profiles enable row level security;
+alter table public.pro_applications enable row level security;
+alter table public.pro_documents enable row level security;
+-- pro_profiles has NO direct client access. People read it through the safe view and functions in Part B, so owner ids stay hidden.
+revoke all on public.pro_profiles from anon, authenticated;
+revoke all on public.pro_applications, public.pro_documents from anon, authenticated;
+grant all on public.pro_profiles, public.pro_applications, public.pro_documents to service_role;
+grant select on public.pro_applications, public.pro_documents to authenticated;
+drop policy if exists proapp_read on public.pro_applications;
+create policy proapp_read on public.pro_applications for select to authenticated using (user_id = auth.uid() or public.has_perm(&#x27;pro.review&#x27;));
+drop policy if exists prodoc_read on public.pro_documents;
+-- Only the file&#x27;s details are readable (by its owner and reviewers). The FILE itself is never readable from the browser.
+create policy prodoc_read on public.pro_documents for select to authenticated using (user_id = auth.uid() or public.has_perm(&#x27;pro.review&#x27;));
+
+-- Private bucket for verification documents. Applicants can upload into their own folder only; nobody can read, list or overwrite from the app.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (&#x27;pro-docs&#x27;, &#x27;pro-docs&#x27;, false, 10485760, array[&#x27;application/pdf&#x27;,&#x27;image/jpeg&#x27;,&#x27;image/png&#x27;,&#x27;image/webp&#x27;])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+drop policy if exists prodocs_insert on storage.objects;
+create policy prodocs_insert on storage.objects for insert to authenticated
+  with check (bucket_id = &#x27;pro-docs&#x27; and (storage.foldername(name))[1] = auth.uid()::text and public.is_active_user());
+
+-- Apply (or re-apply after &quot;more information needed&quot; / a rejection).
+create or replace function public.pro_apply(p_handle text, p_name text, p_category text, p_bio text, p_location text, p_website text, p_portfolio text,
+  p_contact text, p_services text[], p_evidence text, p_avatar text, p_cover text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); pid uuid; st text; aid uuid; h text := lower(trim(coalesce(p_handle, &#x27;&#x27;)));
+        pre text := &#x27;https://mznjcnclnexfvdsmzrnj.supabase.co/storage/v1/object/public/avatars/&#x27;;
+begin
+  if me is null or not public.is_active_user() then raise exception &#x27;Not allowed.&#x27;; end if;
+  if h !~ &#x27;^[a-z0-9_]{3,30}$&#x27; then raise exception &#x27;Handle: 3 to 30 letters, numbers or underscores.&#x27;; end if;
+  if h in (&#x27;admin&#x27;,&#x27;administrator&#x27;,&#x27;support&#x27;,&#x27;shigo&#x27;,&#x27;shigoconnect&#x27;,&#x27;staff&#x27;,&#x27;moderator&#x27;,&#x27;founder&#x27;,&#x27;official&#x27;,&#x27;security&#x27;,&#x27;help&#x27;,&#x27;professional&#x27;) then raise exception &#x27;That handle is reserved.&#x27;; end if;
+  if char_length(trim(coalesce(p_name, &#x27;&#x27;))) &lt; 2 or char_length(trim(p_name)) &gt; 80 then raise exception &#x27;Enter your professional or business name.&#x27;; end if;
+  if char_length(trim(coalesce(p_category, &#x27;&#x27;))) &lt; 2 then raise exception &#x27;Choose a category.&#x27;; end if;
+  if char_length(trim(coalesce(p_evidence, &#x27;&#x27;))) &lt; 10 then raise exception &#x27;Tell us how we can verify you (website, portfolio, social pages or documents).&#x27;; end if;
+  if not public.pro_url_ok(p_website) or not public.pro_url_ok(p_portfolio) then raise exception &#x27;Links must start with https://&#x27;; end if;
+  if (p_avatar is not null and p_avatar &lt;&gt; &#x27;&#x27; and p_avatar not like pre || me::text || &#x27;/%&#x27;) or (p_cover is not null and p_cover &lt;&gt; &#x27;&#x27; and p_cover not like pre || me::text || &#x27;/%&#x27;) then raise exception &#x27;Invalid picture.&#x27;; end if;
+  if (select count(*) from pro_applications where user_id = me and submitted_at &gt; now() - interval &#x27;1 day&#x27;) &gt;= 3 then raise exception &#x27;Too many applications today. Please try tomorrow.&#x27;; end if;
+  if exists (select 1 from pro_profiles where handle = h and owner_id &lt;&gt; me) then raise exception &#x27;That handle is taken.&#x27;; end if;
+  select id, verification_status into pid, st from pro_profiles where owner_id = me;
+  if st in (&#x27;suspended&#x27;, &#x27;revoked&#x27;) then raise exception &#x27;Your professional account is restricted. Please contact support.&#x27;; end if;
+  if st = &#x27;approved&#x27; then raise exception &#x27;Your professional account is already approved.&#x27;; end if;
+  if st = &#x27;pending&#x27; then raise exception &#x27;Your application is already under review.&#x27;; end if;
+  if pid is null then
+    insert into pro_profiles (owner_id, handle, display_name, category, bio, location, website, portfolio_url, contact_info, services, avatar_url, cover_url, verification_status)
+    values (me, h, trim(p_name), trim(p_category), left(coalesce(p_bio, &#x27;&#x27;), 500), left(coalesce(p_location, &#x27;&#x27;), 80), nullif(p_website, &#x27;&#x27;), nullif(p_portfolio, &#x27;&#x27;),
+            left(coalesce(p_contact, &#x27;&#x27;), 200), coalesce(p_services, &#x27;{}&#x27;), nullif(p_avatar, &#x27;&#x27;), nullif(p_cover, &#x27;&#x27;), &#x27;pending&#x27;) returning id into pid;
+  else
+    update pro_profiles set handle = h, display_name = trim(p_name), category = trim(p_category), bio = left(coalesce(p_bio, &#x27;&#x27;), 500), location = left(coalesce(p_location, &#x27;&#x27;), 80),
+      website = nullif(p_website, &#x27;&#x27;), portfolio_url = nullif(p_portfolio, &#x27;&#x27;), contact_info = left(coalesce(p_contact, &#x27;&#x27;), 200), services = coalesce(p_services, &#x27;{}&#x27;),
+      avatar_url = coalesce(nullif(p_avatar, &#x27;&#x27;), avatar_url), cover_url = coalesce(nullif(p_cover, &#x27;&#x27;), cover_url), verification_status = &#x27;pending&#x27;, updated_at = now() where id = pid;
+  end if;
+  select id into aid from pro_applications where user_id = me and status = &#x27;more_info&#x27;;
+  if aid is not null then
+    update pro_applications set status = &#x27;pending&#x27;, evidence_note = left(trim(p_evidence), 2000), updated_at = now() where id = aid;
+  else
+    insert into pro_applications (user_id, pro_id, evidence_note) values (me, pid, left(trim(p_evidence), 2000)) returning id into aid;
+  end if;
+  insert into notifications (user_id, type, payload) select public.founder_id(), &#x27;professional&#x27;, jsonb_build_object(&#x27;event&#x27;, &#x27;application_submitted&#x27;) where public.founder_id() is not null;
+  return aid;
+end $$;
+
+-- Record an uploaded document against an open application. The file must already sit in the applicant&#x27;s own private folder.
+create or replace function public.pro_add_document(p_app uuid, p_path text, p_kind text, p_mime text, p_size int) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception &#x27;Not allowed.&#x27;; end if;
+  if not exists (select 1 from pro_applications where id = p_app and user_id = me and status in (&#x27;pending&#x27;, &#x27;more_info&#x27;)) then raise exception &#x27;No open application.&#x27;; end if;
+  if p_path not like me::text || &#x27;/%&#x27; then raise exception &#x27;Invalid file location.&#x27;; end if;
+  if (select count(*) from pro_documents where application_id = p_app) &gt;= 6 then raise exception &#x27;You can attach up to 6 documents.&#x27;; end if;
+  insert into pro_documents (application_id, user_id, path, kind, mime, size_bytes) values (p_app, me, p_path, p_kind, p_mime, p_size) on conflict (path) do nothing;
+end $$;
+
+-- Owner edits. A suspended or revoked account cannot edit. Name and category are locked once approved (stops impersonation after review).
+create or replace function public.pro_update_profile(p_name text, p_category text, p_bio text, p_location text, p_website text, p_portfolio text,
+  p_contact text, p_services text[], p_avatar text, p_cover text) returns void
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); st text; pre text := &#x27;https://mznjcnclnexfvdsmzrnj.supabase.co/storage/v1/object/public/avatars/&#x27;;
+begin
+  select verification_status into st from pro_profiles where owner_id = me;
+  if st is null then raise exception &#x27;No professional profile.&#x27;; end if;
+  if st in (&#x27;suspended&#x27;, &#x27;revoked&#x27;) then raise exception &#x27;Your professional account is restricted.&#x27;; end if;
+  if not public.pro_url_ok(p_website) or not public.pro_url_ok(p_portfolio) then raise exception &#x27;Links must start with https://&#x27;; end if;
+  if (p_avatar is not null and p_avatar &lt;&gt; &#x27;&#x27; and p_avatar not like pre || me::text || &#x27;/%&#x27;) or (p_cover is not null and p_cover &lt;&gt; &#x27;&#x27; and p_cover not like pre || me::text || &#x27;/%&#x27;) then raise exception &#x27;Invalid picture.&#x27;; end if;
+  update pro_profiles set
+    display_name = case when st = &#x27;approved&#x27; then display_name else coalesce(nullif(trim(p_name), &#x27;&#x27;), display_name) end,
+    category = case when st = &#x27;approved&#x27; then category else coalesce(nullif(trim(p_category), &#x27;&#x27;), category) end,
+    bio = left(coalesce(p_bio, bio), 500), location = left(coalesce(p_location, location), 80), website = nullif(p_website, &#x27;&#x27;), portfolio_url = nullif(p_portfolio, &#x27;&#x27;),
+    contact_info = left(coalesce(p_contact, contact_info), 200), services = coalesce(p_services, services),
+    avatar_url = coalesce(nullif(p_avatar, &#x27;&#x27;), avatar_url), cover_url = coalesce(nullif(p_cover, &#x27;&#x27;), cover_url), updated_at = now()
+  where owner_id = me;
+end $$;
+
+-- Admin: decide an application. Every decision needs a message to the applicant (except approval) and is written to the audit log with before/after state.
+create or replace function public.admin_pro_decide(p_app uuid, p_decision text, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare a pro_applications%rowtype; newst text; prev text;
+begin
+  if not public.has_perm(&#x27;pro.review&#x27;) then raise exception &#x27;Not allowed.&#x27;; end if;
+  if p_decision not in (&#x27;approve&#x27;, &#x27;reject&#x27;, &#x27;more_info&#x27;) then raise exception &#x27;Invalid decision.&#x27;; end if;
+  if p_decision &lt;&gt; &#x27;approve&#x27; and char_length(trim(coalesce(p_note, &#x27;&#x27;))) &lt; 3 then raise exception &#x27;Please explain your decision to the applicant.&#x27;; end if;
+  select * into a from pro_applications where id = p_app for update;
+  if not found or a.status not in (&#x27;pending&#x27;, &#x27;more_info&#x27;) then raise exception &#x27;This application is not open.&#x27;; end if;
+  select verification_status into prev from pro_profiles where id = a.pro_id;
+  newst := case p_decision when &#x27;approve&#x27; then &#x27;approved&#x27; when &#x27;reject&#x27; then &#x27;rejected&#x27; else &#x27;more_info&#x27; end;
+  update pro_applications set status = newst, reviewer_note = nullif(trim(p_note), &#x27;&#x27;), reviewed_by = auth.uid(), reviewed_at = now(), updated_at = now() where id = p_app;
+  update pro_profiles set verification_status = newst, updated_at = now() where id = a.pro_id;
+  perform public.log_admin(a.user_id, &#x27;pro_&#x27; || p_decision, p_note, jsonb_build_object(&#x27;from&#x27;, prev, &#x27;to&#x27;, newst, &#x27;application&#x27;, p_app));
+  insert into notifications (user_id, type, payload) values (a.user_id, &#x27;professional&#x27;, jsonb_build_object(&#x27;event&#x27;, newst, &#x27;note&#x27;, left(coalesce(p_note, &#x27;&#x27;), 300)));
+end $$;
+
+-- Admin: suspend / reinstate / revoke / restore a professional account, or switch its publishing off. A reason is always required.
+create or replace function public.admin_pro_set_status(p_pro uuid, p_action text, p_reason text) returns void
+language plpgsql security definer set search_path = public as $$
+declare r pro_profiles%rowtype; newst text; pub boolean;
+begin
+  if not public.has_perm(&#x27;pro.suspend&#x27;) then raise exception &#x27;Not allowed.&#x27;; end if;
+  if char_length(trim(coalesce(p_reason, &#x27;&#x27;))) &lt; 3 then raise exception &#x27;A reason is required.&#x27;; end if;
+  select * into r from pro_profiles where id = p_pro for update;
+  if not found then raise exception &#x27;Professional profile not found.&#x27;; end if;
+  newst := r.verification_status; pub := r.publishing_disabled;
+  if p_action = &#x27;suspend&#x27; and r.verification_status = &#x27;approved&#x27; then newst := &#x27;suspended&#x27;;
+  elsif p_action = &#x27;reinstate&#x27; and r.verification_status = &#x27;suspended&#x27; then newst := &#x27;approved&#x27;;
+  elsif p_action = &#x27;revoke&#x27; and r.verification_status in (&#x27;approved&#x27;, &#x27;suspended&#x27;) then newst := &#x27;revoked&#x27;;
+  elsif p_action = &#x27;restore&#x27; and r.verification_status = &#x27;revoked&#x27; then newst := &#x27;approved&#x27;;
+  elsif p_action = &#x27;disable_publishing&#x27; then pub := true;
+  elsif p_action = &#x27;enable_publishing&#x27; then pub := false;
+  else raise exception &#x27;That action does not apply to the current status.&#x27;; end if;
+  update pro_profiles set verification_status = newst, publishing_disabled = pub, updated_at = now() where id = p_pro;
+  perform public.log_admin(r.owner_id, &#x27;pro_&#x27; || p_action, p_reason, jsonb_build_object(&#x27;from&#x27;, r.verification_status, &#x27;to&#x27;, newst, &#x27;publishing_was_disabled&#x27;, r.publishing_disabled, &#x27;publishing_now_disabled&#x27;, pub));
+  insert into notifications (user_id, type, payload) values (r.owner_id, &#x27;professional&#x27;, jsonb_build_object(&#x27;event&#x27;, p_action, &#x27;note&#x27;, left(p_reason, 300)));
+end $$;
+
+-- Admin list (includes the owner, which the public view hides).
+create or replace function public.admin_pro_list(p_status text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.has_perm(&#x27;pro.review&#x27;) then raise exception &#x27;Not allowed.&#x27;; end if;
+  return coalesce((select jsonb_agg(x.j order by x.c desc) from (
+    select p.created_at c, jsonb_build_object(&#x27;id&#x27;, p.id, &#x27;owner_id&#x27;, p.owner_id, &#x27;owner_name&#x27;, o.full_name, &#x27;owner_username&#x27;, o.username, &#x27;handle&#x27;, p.handle, &#x27;display_name&#x27;, p.display_name,
+      &#x27;category&#x27;, p.category, &#x27;status&#x27;, p.verification_status, &#x27;publishing_disabled&#x27;, p.publishing_disabled,
+      &#x27;application_id&#x27;, (select a.id from pro_applications a where a.pro_id = p.id order by a.submitted_at desc limit 1),
+      &#x27;documents&#x27;, (select count(*) from pro_documents d where d.user_id = p.owner_id)) j
+    from pro_profiles p join profiles o on o.id = p.owner_id
+    where p_status is null or p.verification_status = p_status limit 200) x), &#x27;[]&#x27;::jsonb);
+end $$;
+
+revoke all on function public.pro_apply(text,text,text,text,text,text,text,text,text[],text,text,text), public.pro_add_document(uuid,text,text,text,int),
+  public.pro_update_profile(text,text,text,text,text,text,text,text[],text,text), public.admin_pro_decide(uuid,text,text),
+  public.admin_pro_set_status(uuid,text,text), public.admin_pro_list(text) from public, anon;
+grant execute on function public.pro_apply(text,text,text,text,text,text,text,text,text[],text,text,text), public.pro_add_document(uuid,text,text,text,int),
+  public.pro_update_profile(text,text,text,text,text,text,text,text[],text,text), public.admin_pro_decide(uuid,text,text),
+  public.admin_pro_set_status(uuid,text,text), public.admin_pro_list(text) to authenticated;
+
+select (select count(*) from public.admin_permissions) as permissions_should_be_6,
+       to_regclass(&#x27;public.pro_profiles&#x27;) as pro_profiles_table,
+       (select count(*) from storage.buckets where id = &#x27;pro-docs&#x27; and public = false) as private_docs_bucket_should_be_1;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>

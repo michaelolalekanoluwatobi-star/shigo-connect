@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Phase 3 ROLLBACK (SQL)</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- ROLLBACK for Phase 3. Removes ONLY what Phase 3 added. Run it only if you want to undo Phase 3.
+-- It deletes any professional applications, documents records and Professional billing rows created since (none exist before the screens are built).
+-- It never touches profiles data, Shigo Verified (sv_*), payments, messages, groups or any existing table.
+drop function if exists public.set_mode(text), public.my_mode(), public.my_pro(), public.is_friend(uuid, uuid), public.my_friends(),
+  public.pro_can_publish(uuid), public.pro_apply_payment(uuid,text,text,bigint,int,text,text,text,int,text),
+  public.admin_pro_list(text), public.admin_pro_set_status(uuid,text,text), public.admin_pro_decide(uuid,text,text),
+  public.pro_update_profile(text,text,text,text,text,text,text,text[],text,text), public.pro_add_document(uuid,text,text,text,int),
+  public.pro_apply(text,text,text,text,text,text,text,text,text[],text,text,text), public.log_admin(uuid,text,text,jsonb), public.has_perm(text), public.pro_url_ok(text);
+drop view if exists public.pro_public;
+drop table if exists public.pro_documents, public.pro_applications, public.pro_profiles, public.pro_payments, public.pro_subscriptions, public.pro_plans, public.admin_roles, public.admin_permissions cascade;
+alter table public.profiles drop column if exists pro_until;
+alter table public.user_settings drop constraint if exists user_settings_active_mode_check;
+alter table public.user_settings drop column if exists active_mode;
+alter table public.moderation_log drop column if exists details;
+drop index if exists public.contacts_reverse_idx;
+drop policy if exists prodocs_insert on storage.objects;
+-- The private pro-docs bucket is left in place so no uploaded file is ever lost. Delete it by hand in Storage if you want it gone.
+do $$ begin perform cron.unschedule(&#x27;shigo-expire-pro&#x27;); exception when others then null; end $$;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>
