@@ -1,0 +1,83 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Phase 4 document function</h1><p>Tap the button, then paste into a NEW Supabase Edge Function named pro-docs and deploy.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">// Shigo Professional: private verification documents. Two jobs only:
+//  1. &quot;view&quot;: a reviewer asks for a 60-second link to ONE document. The reviewer&#x27;s permission is checked and the view is written to the audit log.
+//  2. &quot;purge&quot;: the daily retention job (called by the database with a shared secret) deletes expired document files.
+// Documents are never public and there is no list or download-all action.
+import { createClient } from &quot;npm:@supabase/supabase-js@2.45.4&quot;;
+
+const URL_ = Deno.env.get(&quot;SUPABASE_URL&quot;)!;
+const SERVICE = Deno.env.get(&quot;SUPABASE_SERVICE_ROLE_KEY&quot;)!;
+const ANON = Deno.env.get(&quot;SUPABASE_ANON_KEY&quot;) || SERVICE;
+const cors = {
+  &quot;Access-Control-Allow-Origin&quot;: &quot;*&quot;,
+  &quot;Access-Control-Allow-Headers&quot;: &quot;authorization, x-client-info, apikey, content-type, x-push-secret&quot;,
+  &quot;Access-Control-Allow-Methods&quot;: &quot;POST, OPTIONS&quot;,
+};
+const db = createClient(URL_, SERVICE, { auth: { persistSession: false } });
+const json = (o: unknown, s = 200) =&gt; new Response(JSON.stringify(o), { status: s, headers: { ...cors, &quot;Content-Type&quot;: &quot;application/json&quot; } });
+const token = (req: Request) =&gt; (req.headers.get(&quot;authorization&quot;) || &quot;&quot;).replace(/^Bearer\s+/i, &quot;&quot;);
+
+Deno.serve(async (req) =&gt; {
+  if (req.method === &quot;OPTIONS&quot;) return new Response(&quot;ok&quot;, { headers: cors });
+  if (req.method !== &quot;POST&quot;) return json({ error: &quot;bad request&quot; }, 400);
+  try {
+    const body = await req.json().catch(() =&gt; ({}));
+
+    if (body.action === &quot;purge&quot;) {   // called by the daily database job, never by a browser
+      const { data: cfg } = await db.from(&quot;push_config&quot;).select(&quot;secret&quot;).eq(&quot;id&quot;, 1).maybeSingle();
+      if (!cfg?.secret || req.headers.get(&quot;x-push-secret&quot;) !== cfg.secret) return json({ error: &quot;forbidden&quot; }, 403);
+      const { data: due } = await db.rpc(&quot;pro_docs_due&quot;);
+      const ids = (due ?? []).map((r: { id: string }) =&gt; r.id);
+      if (ids.length) await db.from(&quot;pro_documents&quot;).delete().in(&quot;id&quot;, ids);   // a database trigger queues each file for removal
+      const { data: trash } = await db.from(&quot;pro_doc_trash&quot;).select(&quot;path&quot;).limit(500);
+      const paths = (trash ?? []).map((r: { path: string }) =&gt; r.path);
+      if (paths.length) {
+        const r = await db.storage.from(&quot;pro-docs&quot;).remove(paths);
+        if (!r.error) await db.from(&quot;pro_doc_trash&quot;).delete().in(&quot;path&quot;, paths);
+      }
+      return json({ expired_rows: ids.length, files_removed: paths.length });
+    }
+
+    if (body.action === &quot;view&quot;) {
+      const t = token(req);
+      if (!t) return json({ error: &quot;Please sign in.&quot; }, 401);
+      const { data: u } = await db.auth.getUser(t);
+      if (!u?.user) return json({ error: &quot;Please sign in.&quot; }, 401);
+      // permission check as the signed-in user (same has_perm() the admin panel uses)
+      const asUser = createClient(URL_, ANON, { global: { headers: { Authorization: &quot;Bearer &quot; + t } }, auth: { persistSession: false } });
+      const { data: ok } = await asUser.rpc(&quot;has_perm&quot;, { p_perm: &quot;pro.review&quot; });
+      if (ok !== true) return json({ error: &quot;Not allowed.&quot; }, 403);
+      const { data: d } = await db.from(&quot;pro_documents&quot;).select(&quot;id,user_id,path,kind&quot;).eq(&quot;id&quot;, String(body.document_id ?? &quot;&quot;)).maybeSingle();
+      if (!d) return json({ error: &quot;Document not found.&quot; }, 404);
+      const s = await db.storage.from(&quot;pro-docs&quot;).createSignedUrl(d.path, 60);
+      if (s.error || !s.data?.signedUrl) return json({ error: &quot;Couldn’t open the document.&quot; }, 500);
+      await db.from(&quot;moderation_log&quot;).insert({ admin_id: u.user.id, target_id: d.user_id, action: &quot;pro_doc_view&quot;, reason: d.kind, details: { document_id: d.id } });
+      return json({ url: s.data.signedUrl, expires_in: 60 });
+    }
+    return json({ error: &quot;bad request&quot; }, 400);
+  } catch (e) {
+    console.log(&quot;pro-docs error&quot;, String((e as Error)?.message ?? e));
+    return json({ error: &quot;Something went wrong.&quot; }, 500);
+  }
+});
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>

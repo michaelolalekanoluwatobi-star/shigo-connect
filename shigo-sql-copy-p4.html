@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Phase 4 SQL</h1><p>Tap the button, then paste into the Supabase SQL Editor and press Run.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">-- PHASE 4: Professional application review. Additive; safe to run more than once. Needs Phase 3 first.
+
+-- A richer admin list (adds the profile details the reviewer needs). Owner details are visible to reviewers only.
+create or replace function public.admin_pro_list(p_status text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.has_perm(&#x27;pro.review&#x27;) then raise exception &#x27;Not allowed.&#x27;; end if;
+  return coalesce((select jsonb_agg(x.j order by x.c desc) from (
+    select p.created_at c, jsonb_build_object(&#x27;id&#x27;, p.id, &#x27;owner_id&#x27;, p.owner_id, &#x27;owner_name&#x27;, o.full_name, &#x27;owner_username&#x27;, o.username,
+      &#x27;handle&#x27;, p.handle, &#x27;display_name&#x27;, p.display_name, &#x27;category&#x27;, p.category, &#x27;bio&#x27;, p.bio, &#x27;location&#x27;, p.location, &#x27;website&#x27;, p.website,
+      &#x27;portfolio_url&#x27;, p.portfolio_url, &#x27;contact_info&#x27;, p.contact_info, &#x27;services&#x27;, p.services, &#x27;avatar_url&#x27;, p.avatar_url, &#x27;cover_url&#x27;, p.cover_url,
+      &#x27;status&#x27;, p.verification_status, &#x27;publishing_disabled&#x27;, p.publishing_disabled,
+      &#x27;application_id&#x27;, (select a.id from pro_applications a where a.pro_id = p.id order by a.submitted_at desc limit 1),
+      &#x27;documents&#x27;, (select count(*) from pro_documents d where d.user_id = p.owner_id)) j
+    from pro_profiles p join profiles o on o.id = p.owner_id
+    where p_status is null or p.verification_status = p_status limit 200) x), &#x27;[]&#x27;::jsonb);
+end $$;
+revoke all on function public.admin_pro_list(text) from public, anon;
+grant execute on function public.admin_pro_list(text) to authenticated;
+
+-- Document retention (approved plan): rejected applications 30 days after the decision, approved ones 12 months after approval,
+-- and immediately queued when an account (and so its application) is deleted. A daily job removes the files.
+create table if not exists public.pro_doc_trash (path text primary key, created_at timestamptz not null default now());
+alter table public.pro_doc_trash enable row level security;
+revoke all on public.pro_doc_trash from anon, authenticated;
+grant all on public.pro_doc_trash to service_role;
+create or replace function public.trash_pro_doc() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin insert into pro_doc_trash (path) values (old.path) on conflict do nothing; return old; end $$;
+drop trigger if exists trash_pro_doc_trg on public.pro_documents;
+create trigger trash_pro_doc_trg before delete on public.pro_documents for each row execute function public.trash_pro_doc();
+
+create or replace function public.pro_docs_due() returns table (id uuid)
+language sql stable security definer set search_path = public as $$
+  select d.id from pro_documents d join pro_applications a on a.id = d.application_id
+  where (a.status = &#x27;rejected&#x27; and a.reviewed_at &lt; now() - interval &#x27;30 days&#x27;)
+     or (a.status = &#x27;approved&#x27; and a.reviewed_at &lt; now() - interval &#x27;365 days&#x27;)
+$$;
+revoke all on function public.pro_docs_due() from public, anon, authenticated;
+grant execute on function public.pro_docs_due() to service_role;
+
+do $$ begin
+  create extension if not exists pg_cron;
+  perform cron.schedule(&#x27;shigo-purge-pro-docs&#x27;, &#x27;41 3 * * *&#x27;,
+    $c$ select net.http_post(url := &#x27;https://mznjcnclnexfvdsmzrnj.supabase.co/functions/v1/pro-docs&#x27;,
+          headers := jsonb_build_object(&#x27;Content-Type&#x27;, &#x27;application/json&#x27;, &#x27;x-push-secret&#x27;, (select secret from public.push_config where id = 1)),
+          body := &#x27;{&quot;action&quot;:&quot;purge&quot;}&#x27;::jsonb); $c$);
+exception when others then raise notice &#x27;pg_cron could not be enabled: %&#x27;, sqlerrm;
+end $$;
+select to_regclass(&#x27;public.pro_doc_trash&#x27;) as trash_table, (select count(*) from public.pro_docs_due()) as documents_due_now;
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>
