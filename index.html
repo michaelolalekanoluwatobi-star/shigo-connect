@@ -503,7 +503,7 @@ function viewApp(r) {
 }
 
 /* 7. ROUTER — hash routes: welcome, login, register, chats, contacts, groups, alerts, profile, prefs */
-const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified"];
+const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified", "pro"];
 function render() {
   let r = location.hash.slice(1) || "welcome";
   if (/^g-[0-9a-f-]{36}$/i.test(r) && state.session) { grp.deep = r.slice(2); history.replaceState(null, "", location.pathname + "#groups"); r = "groups"; }
@@ -537,6 +537,7 @@ document.addEventListener("click", e => {
   else if (d.s8) s8act(d.s8, d.id);
   else if (d.s9) s9act(d.s9, d.id);
   else if (d.s10) s10act(d.s10, d.id);
+  else if (d.s11 && typeof s11act === "function") s11act(d.s11, d.id);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -584,7 +585,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await probeProfile(); await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadSv(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); svResume(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await probeProfile(); await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadSv(); if (typeof loadPro === "function") await loadPro(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); svResume(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -706,9 +707,10 @@ function viewPrefs() {
   <div class="card"><h3>Privacy</h3>${sw("show_online", "Show when I’m online")}${sw("show_last_seen", "Show my last seen time")}<p class="muted" style="font-size:13px;margin-top:8px">“Show when I’m online” is live now. “Last seen” will take effect in a later update.</p></div>
   <div class="card"><h3>Blocked people</h3>${s3.blocked.length ? s3.blocked.map(p => `<div class="tg"><span>${esc(p.full_name)} <span class="muted">@${esc(p.username)}</span></span><button class="btn s" style="padding:6px 14px" data-s3="unblk" data-id="${p.id}">Unblock</button></div>`).join("") : `<p class="muted">You haven’t blocked anyone.</p>`}</div>
   <div class="card"><h3>Account</h3><p class="muted" style="margin-bottom:12px">Signed in as ${esc(u.email)}</p><button class="btn s" data-signout>Log out</button></div>
-  ${svCard()}${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
+  ${svCard()}${typeof proCard === "function" ? proCard() : ""}${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
+  if (r === "pro") return typeof viewPro === "function" ? viewPro() : `<div class="page">${bar("Shigo Professional")}<p class="muted">Loading…</p></div>`;
   if (r === "verified") return viewVerified();
   if (r === "groups") return viewGroups();
   if (r === "support") return viewSupport();
@@ -1364,11 +1366,12 @@ function dashBody() {
   if (t === "booster") return boosterHtml();
   if (t === "members") return membersAdminHtml();
   if (t === "subscriptions") return subsAdminHtml();
+  if (t === "professional") return typeof proAdminHtml === "function" ? proAdminHtml() : "";
   return t === "verified" ? verifiedHtml() : historyHtml();
 }
 function viewAdmin() {
   if (!isAdmin()) return `<div class="page">${bar("Admin")}<div class="card empty" style="margin:0 auto"><h3>Not available</h3>This area is only for the Shigo founder.</div></div>`;
-  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["verification", "Verification"], ["members", "Members"], ["subscriptions", "Subscriptions"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
+  const tabs = [["overview", "Overview"], ["inbox", "Inbox"], ["reports", "Reports"], ["complaints", "Complaints"], ["appeals", "Appeals"], ["verification", "Verification"], ["professional", "Professional"], ["members", "Members"], ["subscriptions", "Subscriptions"], ["users", "Users"], ["verified", "Verified"], ["updates", "Updates"], ["booster", "Group Booster"], ["history", "History"]].map(([v, l]) => `<button class="${dash.tab === v ? "on" : ""}" data-s6="tab" data-id="${v}">${l}</button>`).join("");
   return `<div class="page" style="max-width:900px">${bar("Founder dashboard", themeBtn())}<div class="seg" style="flex-wrap:wrap;margin-bottom:14px">${tabs}</div><div id="supbody">${dashBody()}</div></div>`;
 }
 async function loadUser(id) {
@@ -1394,7 +1397,7 @@ async function doModerate(tg, act, arg, ticket) {
 async function s6act(a, id) {
   const c = client(); sup.note = "";
   if (!isAdmin()) return;
-  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); if (id === "members") await loadRecent(true); if (id === "subscriptions") await loadSubs(); }
+  if (a === "tab") { dash.tab = id; sup.sel = null; dash.user = null; if (id === "verified") await loadVerified(); if (id === "history") await loadHistory(); if (id === "booster") await loadBoost(); if (id === "members") await loadRecent(true); if (id === "subscriptions") await loadSubs(); if (id === "professional" && typeof loadProAdmin === "function") await loadProAdmin(); }
   else if (a === "usearch") {
     dash.q = (document.getElementById("dq") || {}).value || ""; const q = dash.q.toLowerCase().replace(/[^a-z0-9 _.-]/g, "").trim();
     if (q.length < 2) sup.note = "Type at least 2 characters.";
@@ -1565,7 +1568,7 @@ function viewAlerts() {
   ntf.list.forEach(n => {
     const pl = n.payload || {};
     if (n.type === "support" && pl.ticket_id) { tk[pl.ticket_id] = tk[pl.ticket_id] || { id: pl.ticket_id, at: n.created_at, unread: 0 }; if (!n.read_at) tk[pl.ticket_id].unread++; }
-    else if (n.type === "moderation") notes.push(n);
+    else if (n.type === "moderation" || n.type === "professional") notes.push(n);
     else if (pl.conversation_id) { const k = pl.conversation_id; g[k] = g[k] || { cid: k, sender: pl.sender_id, at: n.created_at, unread: 0 }; if (!n.read_at) g[k].unread++; }
   });
   const dot = u => u ? '<i class="ndot"></i>' : "", rm = k => `<button class="icon-btn" data-s4="ntf-del" data-id="${k}" aria-label="Remove notification">✕</button>`;
@@ -1573,8 +1576,8 @@ function viewAlerts() {
   const chats = Object.values(g).map(x => { const p = ntf.people.find(q => q.id === x.sender), name = p ? p.full_name : "Someone";
     return wrap(`<button class="item card" style="margin:0;flex:1" data-s4="ntf" data-id="${x.cid}"><span data-prof="${p ? p.id : ""}">${avatar(name, "", p && p.avatar_url)}</span><div class="t"><b><span class="nm">${esc(name)}${badges(p)}</span><small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new message" + (x.unread > 1 ? "s" : "") : "Earlier messages"}</span></div>${dot(x.unread)}</button>`, "c:" + x.cid); }).join("");
   const sups = Object.values(tk).map(x => wrap(`<button class="item card" style="margin:0;flex:1" data-s5="open" data-id="${x.id}"><div class="t"><b>Shigo Support<small>${new Date(x.at).toLocaleDateString()} ${fmtT(x.at)}</small></b><span>${x.unread ? x.unread + " new support message" + (x.unread > 1 ? "s" : "") : "Support conversation"}</span></div>${dot(x.unread)}</button>`, "t:" + x.id)).join("");
-  const say = { warn: "You received a warning from the moderators.", suspend: "Your account was suspended.", ban: "Your account was banned.", restore: "Your account was restored.", appeal_approved: "Your appeal was approved.", appeal_rejected: "Your appeal was rejected.", badge_blue: "You received the blue verified badge.", badge_black: "You received the black verified badge.", badge_removed: "Your verified badge was removed." };
-  const mods = notes.map(n => wrap(`<div class="card" style="margin:0;flex:1"><b>Account notice</b><p class="muted">${esc(say[n.payload.action] || "Your account was updated.")}${n.payload.reason ? " Reason: " + esc(n.payload.reason) : ""}</p></div>`, "n:" + n.id)).join("");
+  const say = { warn: "You received a warning from the moderators.", suspend: "Your account was suspended.", ban: "Your account was banned.", restore: "Your account was restored.", appeal_approved: "Your appeal was approved.", appeal_rejected: "Your appeal was rejected.", badge_blue: "You received the blue verified badge.", badge_black: "You received the black verified badge.", badge_removed: "Your verified badge was removed.", approved: "Your Shigo Professional application was approved.", rejected: "Your Shigo Professional application was not approved.", more_info: "We need more information for your Shigo Professional application.", suspend: "Your professional account was suspended.", reinstate: "Your professional account was reinstated.", revoke: "Your professional verification was revoked.", restore: "Your professional verification was restored.", disable_publishing: "Professional publishing was turned off for your account.", enable_publishing: "Professional publishing was turned back on.", application_submitted: "A new professional application is waiting for review." };
+  const mods = notes.map(n => wrap(`<div class="card" style="margin:0;flex:1"><b>Account notice</b><p class="muted">${esc(say[n.payload.action || n.payload.event] || "Your account was updated.")}${(n.payload.reason || n.payload.note) ? " " + esc(n.payload.reason || n.payload.note) : ""}</p></div>`, "n:" + n.id)).join("");
   const all = mods + sups + chats, unread = ntf.list.filter(x => !x.read_at).length;
   return `<div class="page">${bar("Notifications", themeBtn())}${all ? `<div class="cta" style="margin-bottom:14px"><button class="btn s" data-s4="ntf-all">Mark all as read${unread ? " (" + unread + ")" : ""}</button><button class="btn s" data-s4="ntf-clear">Clear all</button></div>${all}` : `<div class="card empty" style="margin:0 auto"><h3>You’re all caught up</h3>New message alerts show up here.</div>`}</div>`;
 }
@@ -2047,5 +2050,6 @@ theme.apply();
 render();
 if (window.supabase) subscribe(); else hideSplash();
 </script>
+<script src="professional.js" defer></script>
 </body>
 </html>
