@@ -1,0 +1,96 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Shigo Connect SQL</title>
+<style>:root{--bg:#fff;--t:#0e1726;--m:#5d6880;--b:#2f5bff;--s:#eef0f6;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1020;--t:#eef1fa;--m:#9aa5c3;--b:#6b8aff;--s:#1b2440;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif;padding:16px}
+h1{font-size:22px;margin:0 0 6px}p{color:var(--m);margin:0 0 14px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--b);color:#fff;font:700 18px system-ui;margin-bottom:10px}
+#msg{min-height:24px;font-weight:700;margin-bottom:10px}
+textarea{width:100%;height:40vh;background:var(--s);color:var(--t);border:0;border-radius:12px;padding:12px;font:12px/1.4 ui-monospace,Menlo,monospace}</style></head><body>
+<h1>Phase 5 webhook router</h1><p>Tap the button, then paste into a NEW Supabase Edge Function named paystack-hook and deploy.</p>
+<button id="c">Copy the SQL</button><div id="msg" role="status"></div>
+<textarea id="t" readonly aria-label="SQL">// Shigo webhook router. Paystack allows ONE webhook address per mode, but Shigo now has two products (Verified and Professional).
+// This function verifies the Paystack signature, works out which product an event belongs to, and forwards the ORIGINAL, untouched
+// request to that product&#x27;s own function, which checks the signature again. Anything it cannot place goes to the existing Verified
+// function exactly as before, so current Shigo Verified subscribers are never affected.
+import { createClient } from &quot;npm:@supabase/supabase-js@2.45.4&quot;;
+
+const URL_ = Deno.env.get(&quot;SUPABASE_URL&quot;)!;
+const SERVICE = Deno.env.get(&quot;SUPABASE_SERVICE_ROLE_KEY&quot;)!;
+const SECRET = Deno.env.get(&quot;PAYSTACK_SECRET_KEY&quot;) ?? &quot;&quot;;
+const WSECRET = Deno.env.get(&quot;PAYSTACK_WEBHOOK_SECRET&quot;) || SECRET;
+const MODE = SECRET.startsWith(&quot;sk_live_&quot;) ? &quot;live&quot; : &quot;test&quot;;
+const db = createClient(URL_, SERVICE, { auth: { persistSession: false } });
+const text = (s: string, status = 200) =&gt; new Response(s, { status, headers: { &quot;Content-Type&quot;: &quot;application/json&quot; } });
+
+async function hmacHex(key: string, msg: string, algo: string) {
+  const k = await crypto.subtle.importKey(&quot;raw&quot;, new TextEncoder().encode(key), { name: &quot;HMAC&quot;, hash: algo }, false, [&quot;sign&quot;]);
+  const sig = await crypto.subtle.sign(&quot;HMAC&quot;, k, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) =&gt; b.toString(16).padStart(2, &quot;0&quot;)).join(&quot;&quot;);
+}
+function safeEq(a: string, b: string) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i &lt; a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+async function sigOk(raw: string, header: string) {
+  const s = header.trim().toLowerCase().replace(/^sha(256|512)=/, &quot;&quot;);
+  const algo = s.length === 64 ? &quot;SHA-256&quot; : s.length === 128 ? &quot;SHA-512&quot; : &quot;&quot;;
+  if (!algo) return false;
+  for (const key of new Set([WSECRET, SECRET].filter(Boolean))) if (safeEq(await hmacHex(key, raw, algo), s)) return true;
+  return false;
+}
+
+// Which product does this event belong to? &quot;has&quot; looks a value up in one of our tables.
+async function pickTarget(ev: any, has: (table: string, col: string, val: string) =&gt; Promise&lt;boolean&gt;): Promise&lt;string&gt; {
+  const d = ev?.data ?? {}, ref = String(d.reference ?? &quot;&quot;);
+  if (ref.startsWith(&quot;pro_&quot;)) return &quot;paystack-pro&quot;;
+  if (ref.startsWith(&quot;sv_&quot;)) return &quot;paystack&quot;;
+  const plan = d.plan?.plan_code ?? d.plan_object?.plan_code ?? d.subscription?.plan?.plan_code ?? (typeof d.plan === &quot;string&quot; ? d.plan : null);
+  if (plan) {
+    if (await has(&quot;pro_plans&quot;, &quot;code&quot;, plan)) return &quot;paystack-pro&quot;;
+    if (await has(&quot;sv_plans&quot;, &quot;code&quot;, plan)) return &quot;paystack&quot;;
+  }
+  const sub = d.subscription_code ?? d.subscription?.subscription_code;
+  if (sub) {
+    if (await has(&quot;pro_subscriptions&quot;, &quot;subscription_code&quot;, sub)) return &quot;paystack-pro&quot;;
+    if (await has(&quot;sv_subscriptions&quot;, &quot;subscription_code&quot;, sub)) return &quot;paystack&quot;;
+  }
+  const cust = d.customer?.customer_code;
+  if (cust) {
+    const p = await has(&quot;pro_subscriptions&quot;, &quot;customer_code&quot;, cust), v = await has(&quot;sv_subscriptions&quot;, &quot;customer_code&quot;, cust);
+    if (p &amp;&amp; !v) return &quot;paystack-pro&quot;;
+  }
+  return &quot;paystack&quot;;   // the default keeps today&#x27;s behaviour for everything not clearly Professional
+}
+
+Deno.serve(async (req) =&gt; {
+  if (req.method === &quot;GET&quot; || req.method === &quot;HEAD&quot;) return text(JSON.stringify({ ok: true, router: true, mode: MODE }));
+  if (req.method !== &quot;POST&quot;) return text(JSON.stringify({ error: &quot;bad request&quot; }), 405);
+  try {
+    const raw = await req.text();
+    const sig = req.headers.get(&quot;x-paystack-signature&quot;) ?? req.headers.get(&quot;x-paystack-signature-256&quot;);
+    let target = &quot;paystack&quot;, headers: Record&lt;string, string&gt; = { &quot;Content-Type&quot;: &quot;application/json&quot;, Authorization: &quot;Bearer &quot; + SERVICE, apikey: SERVICE };
+    if (sig) {
+      if (!SECRET || !(await sigOk(raw, sig))) return text(JSON.stringify({ error: &quot;bad signature&quot; }), 401);
+      headers[&quot;x-paystack-signature&quot;] = sig;
+      let ev: any = {}; try { ev = JSON.parse(raw); } catch (_) { /* a signed non-JSON ping still goes to the default */ }
+      target = await pickTarget(ev, async (t, c, v) =&gt; { const r = await db.from(t).select(c, { head: true, count: &quot;exact&quot; }).eq(c, v); return !r.error &amp;&amp; (r.count ?? 0) &gt; 0; });
+      if (target === &quot;paystack-pro&quot;) { const { count } = await db.from(&quot;pro_plans&quot;).select(&quot;key&quot;, { count: &quot;exact&quot;, head: true }); if (!count) target = &quot;paystack&quot;; }   // Professional not set up: leave everything with the existing function
+    } else {
+      const a = req.headers.get(&quot;authorization&quot;); if (a) headers.Authorization = a;   // not a webhook: pass user requests through unchanged
+    }
+    const r = await fetch(`${URL_}/functions/v1/${target}`, { method: &quot;POST&quot;, headers, body: raw });
+    return text(await r.text(), r.status);   // the product function&#x27;s answer (and status) goes back to Paystack, so failures are retried
+  } catch (e) {
+    console.log(&quot;router error&quot;, String((e as Error)?.message ?? e));
+    return text(JSON.stringify({ error: &quot;router failed&quot; }), 500);
+  }
+});
+</textarea>
+<script>
+var t=document.getElementById("t"),m=document.getElementById("msg");
+document.getElementById("c").onclick=function(){
+ var ok=false;t.focus();t.select();t.setSelectionRange(0,t.value.length);
+ try{ok=document.execCommand("copy")}catch(e){}
+ if(ok){m.textContent="Copied. Now go back to Supabase and paste."}
+ else if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(function(){m.textContent="Copied. Now go back to Supabase and paste."},function(){m.textContent="Copy failed. Tap the box, tap Select All, then Copy."})}
+ else{m.textContent="Tap the box, tap Select All, then Copy."}
+};
+</script></body></html>
