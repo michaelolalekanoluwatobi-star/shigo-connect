@@ -3,7 +3,7 @@
 const PRO_CATS = ["Business owner", "Entrepreneur", "Freelancer", "Graphic designer", "Photographer", "Fashion designer", "Artist", "Content creator", "Musician", "Digital marketer", "Developer", "Consultant", "Service provider", "Brand", "Other"];
 const DOC_KINDS = { identity: "Identification", business_registration: "Business registration", portfolio: "Portfolio or work samples", other: "Other evidence" };
 const PRO_LABEL = { pending: "Under review", more_info: "More information needed", approved: "Approved", rejected: "Not approved", suspended: "Suspended", revoked: "Revoked" };
-const proS = { me: null, docs: [], loaded: false, form: null, note: "", busy: "", admin: { list: [], filter: "pending", sel: null, app: null, docs: [], doc: null, note: "", loaded: false } };
+const proS = { me: null, docs: [], loaded: false, form: null, note: "", busy: "", bill: { payments: [], busy: "", result: null, tries: 0, note: "" }, admin: { bill: { subs: [], pays: [], people: [], loaded: false }, list: [], filter: "pending", sel: null, app: null, docs: [], doc: null, note: "", loaded: false } };
 const proNote = () => proS.note ? `<div class="banner" style="margin:0 0 12px" role="status">${esc(proS.note)}</div>` : "";
 const proVal = i => (document.getElementById(i) || {}).value || "";
 const proFiles = i => [...(((document.getElementById(i) || {}).files) || [])];
@@ -14,6 +14,7 @@ async function loadPro() {
   const { data } = await client().rpc("my_pro"); proS.me = data || null; proS.docs = [];
   const app = proS.me && proS.me.application;
   if (app) { const r = await client().from("pro_documents").select("id,kind,mime,size_bytes,created_at").eq("application_id", app.id).order("created_at"); proS.docs = r.data || []; }
+  const pr = await client().from("pro_payments").select("reference,plan,amount_kobo,status,created_at").order("created_at", { ascending: false }).limit(10); proS.bill.payments = pr.data || [];
   proS.loaded = true;
 }
 const proCard = () => {
@@ -55,6 +56,8 @@ function proFormHtml() {
 function viewPro() {
   const head = bar("Shigo Professional", themeBtn());
   if (!proS.loaded) { loadPro().then(() => render()); return `<div class="page">${head}<p class="muted">Loading…</p></div>`; }
+  if (proS.bill.result && proS.bill.result.state === "pending") return `<div class="page">${head}<div class="card empty" style="margin:0 auto"><span class="spin" style="display:inline-block;width:26px;height:26px;margin-bottom:10px"></span><h3>Confirming your payment…</h3>We’re checking with Paystack. Your plan turns on only after the payment is confirmed.<div class="cta" style="justify-content:center;margin-top:14px"><button class="btn s" data-s11="brefresh">Refresh status</button></div></div></div>`;
+  if (proS.bill.result && proS.bill.result.state === "success") return `<div class="page">${head}<div class="card" style="text-align:center"><span style="display:inline-block;width:64px;height:64px">${typeof BD !== "undefined" && BD.pro ? BD.pro[1].replace("<svg ", '<svg style="width:64px;height:64px;stroke:none" ') : ""}</span><h2 style="margin-top:10px">Shigo Professional is active</h2><p class="muted" style="margin:8px 0 14px">Your payment was confirmed. Your professional plan includes the Shigo Verified benefits.</p><div class="tg"><span>Plan</span><b>${esc((PRO_PLANS_UI.find(x => x.k === (proS.me && proS.me.subscription && proS.me.subscription.plan)) || {}).name || "")}</b></div><div class="tg"><span>Active until</span><b>${fmtD(proS.me && proS.me.subscription && proS.me.subscription.pro_until)}</b></div><div class="cta" style="justify-content:center;margin-top:16px"><button class="btn p" data-s11="bdone">Back to Shigo Connect</button><button class="btn s" data-s11="bclose">View plan details</button></div></div></div>`;
   if (proS.form) return proFormHtml();
   const me = proS.me, p = me && me.profile, a = me && me.application, st = p && p.verification_status;
   if (!p) return `<div class="page">${head}${proNote()}<div class="card"><h3>Become a Shigo Professional</h3><p class="muted" style="margin:6px 0 10px">A separate professional identity for businesses, creators and independent professionals: its own name, logo, page and, soon, a place to share your work on Shigo Feed.</p><div class="tg"><span>1. Apply</span><span class="muted">Tell us who you are</span></div><div class="tg"><span>2. We review</span><span class="muted">We may ask for more</span></div><div class="tg"><span>3. Subscribe</span><span class="muted">After you’re approved</span></div><p class="muted" style="font-size:12.5px;margin-top:10px">Payment alone never makes anyone verified. Subscription plans open after the review step is live.</p><button class="btn p" style="margin-top:14px" data-s11="new">Start application</button></div></div>`;
@@ -65,7 +68,8 @@ function viewPro() {
     <div class="tg" style="margin-top:10px"><span>Status</span><span class="pill">${PRO_LABEL[st] || st}</span></div><p style="margin-top:8px">${tone}</p>
     ${a && a.reviewer_note ? `<div class="banner" style="margin-top:10px"><b>Message from Shigo:</b><br>${esc(a.reviewer_note)}</div>` : ""}
     ${st === "more_info" || st === "rejected" ? `<button class="btn p" style="margin-top:12px" data-s11="resubmit">${st === "rejected" ? "Apply again" : "Update and resubmit"}</button>` : ""}
-    ${st === "approved" ? `<p class="muted" style="font-size:13px;margin-top:10px">Next: choose a Professional plan. Your red Professional badge and publishing on Shigo Feed turn on only while your plan is active. These arrive in the next updates.</p>` : ""}</div>
+    ${st === "approved" ? `<p class="muted" style="font-size:13px;margin-top:10px">Your red Professional badge and publishing on Shigo Feed turn on only while your plan is active.</p>` : ""}</div>
+  ${st === "approved" ? proBillingHtml() : ""}
   ${proS.docs.length || canAdd ? `<div class="card"><h3>Your documents</h3>${proS.docs.map(d => `<div class="tg"><span>${esc(DOC_KINDS[d.kind] || d.kind)}</span><span class="muted" style="font-size:12px">${Math.max(1, Math.round(d.size_bytes / 1024))} KB · ${fmtD(d.created_at)}</span></div>`).join("") || '<p class="muted">No documents yet.</p>'}
     ${canAdd ? `<label for="pd-kind">Add another document</label><select id="pd-kind">${Object.entries(DOC_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input id="pd-files" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" style="margin-top:8px"><button class="btn s" style="margin-top:10px" data-s11="adddoc">Upload</button>` : ""}</div>` : ""}
   ${p.bio || p.website || p.portfolio_url ? `<div class="card"><h3>Your details</h3>${p.bio ? `<p>${esc(p.bio)}</p>` : ""}${p.website ? `<p class="muted">${esc(p.website)}</p>` : ""}${p.portfolio_url ? `<p class="muted">${esc(p.portfolio_url)}</p>` : ""}</div>` : ""}</div>`;
@@ -103,6 +107,7 @@ async function loadProAdmin() {
   if (!isAdmin()) return;
   const A = proS.admin, { data, error } = await client().rpc("admin_pro_list", { p_status: A.filter === "all" ? null : A.filter });
   A.list = data || []; A.note = error ? error.message : ""; A.loaded = true;
+  await loadProBilling();
 }
 async function proAdminOpen(id) {
   const A = proS.admin, c = client(); A.sel = A.list.find(x => x.id === id) || null; A.app = null; A.docs = []; A.doc = null;
@@ -129,16 +134,21 @@ function proAdminHtml() {
     <div class="card"><h3>Decision</h3><div class="cta">${acts}${pub}</div></div>`;
   }
   const seg = [["pending", "Pending"], ["more_info", "More info"], ["approved", "Approved"], ["rejected", "Rejected"], ["suspended", "Suspended"], ["revoked", "Revoked"], ["all", "All"]].map(([v, l]) => `<button class="${A.filter === v ? "on" : ""}" data-s11="afilter|${v}">${l}</button>`).join("");
-  return `${note}<div class="seg" style="flex-wrap:wrap;margin-bottom:12px">${seg}</div>${A.list.map(s => `<button class="item card" style="margin-bottom:8px" data-s11="aopen|${s.id}">${avatar(s.display_name, "", s.avatar_url)}<div class="t"><b><span class="nm">${esc(s.display_name)}</span></b><span>${esc(s.category)} · ${s.documents} doc(s) · ${esc(s.owner_username)}</span></div><span class="pill">${PRO_LABEL[s.status] || s.status}</span></button>`).join("") || '<p class="muted">Nothing here.</p>'}`;
+  return `${note}${proAdminBilling()}<div class="seg" style="flex-wrap:wrap;margin-bottom:12px">${seg}</div>${A.list.map(s => `<button class="item card" style="margin-bottom:8px" data-s11="aopen|${s.id}">${avatar(s.display_name, "", s.avatar_url)}<div class="t"><b><span class="nm">${esc(s.display_name)}</span></b><span>${esc(s.category)} · ${s.documents} doc(s) · ${esc(s.owner_username)}</span></div><span class="pill">${PRO_LABEL[s.status] || s.status}</span></button>`).join("") || '<p class="muted">Nothing here.</p>'}`;
 }
 async function s11act(a, id) {
-  const A = proS.admin; proS.note = ""; A.note = "";
+  const A = proS.admin; proS.note = ""; A.note = ""; proS.bill.note = "";
   if (a === "new") proS.form = proBlank();
   else if (a === "cancel") { proS.form = null; }
   else if (a === "resubmit") {
     const p = proS.me.profile; proS.form = { name: p.display_name, handle: p.handle, category: p.category, bio: p.bio || "", location: p.location || "", website: p.website || "", portfolio: p.portfolio_url || "", contact: p.contact_info || "", services: (p.services || []).join(", "), evidence: "", kind: "identity" };
   }
   else if (a === "submit") return proSubmit();
+  else if (a.startsWith("bsub|")) return proSubscribe(a.split("|")[1]);
+  else if (a === "bcancel") return proCancelPlan();
+  else if (a === "brefresh") { let ref = null; try { ref = localStorage.getItem("shigo-pro-ref"); } catch (e) {} ref = ref || (proS.bill.result && proS.bill.result.ref); proS.bill.tries = 0; if (ref) return proVerify(ref); await loadPro(); proS.bill.result = null; }
+  else if (a === "bclose") proS.bill.result = null;
+  else if (a === "bdone") { proS.bill.result = null; return go("chats"); }
   else if (a === "adddoc") {
     const files = proFiles("pd-files").slice(0, 6), app = proS.me && proS.me.application;
     if (!files.length || !app) { proS.note = "Choose a file first."; return render(); }
@@ -147,6 +157,7 @@ async function s11act(a, id) {
     proS.note = failed ? failed + " file(s) didn’t upload. Please try again." : "Documents uploaded.";
   }
   else if (!isAdmin()) return;
+  else if (a === "bsetup") { const r = await proApi({ action: "setup" }); flash(r.ok ? (r.j.mode === "live" ? "LIVE professional plans ready" : "Test professional plans ready") : "Setup failed", r.ok ? "Monthly, quarterly and yearly Professional plans exist in Paystack " + (r.j.mode || "") + " mode." : (r.j.error || "Check the function and secret key.")); }
   else if (a === "aback") { A.sel = null; await loadProAdmin(); }
   else if (a.startsWith("afilter|")) { A.filter = a.split("|")[1]; A.sel = null; await loadProAdmin(); }
   else if (a.startsWith("aopen|")) await proAdminOpen(a.split("|")[1]);
@@ -170,4 +181,73 @@ async function s11act(a, id) {
     if (error) A.note = error.message; else { flash("Saved", "The change is recorded in the audit log."); await loadProAdmin(); await proAdminOpen(A.sel.id); }
   }
   render();
+}
+
+/* ---------- Phase 5: Shigo Professional plans (Paystack) ---------- */
+// Prices shown here are for display only. The paystack-pro function holds the real prices and checks every payment against them.
+const PRO_PLANS_UI = [{ k: "monthly", name: "Monthly", price: "₦3,500", per: "per month", note: "Billed every month" }, { k: "quarterly", name: "Quarterly", price: "₦9,000", per: "every 3 months", note: "Save 14% vs monthly" }, { k: "yearly", name: "Yearly", price: "₦30,000", per: "per year", note: "Best value · save 29%", best: true }];
+const proParams = new URLSearchParams(location.search);
+if (proParams.get("pro") === "1" && (proParams.get("reference") || proParams.get("trxref"))) { try { localStorage.setItem("shigo-pro-ref", proParams.get("reference") || proParams.get("trxref")); } catch (e) {} history.replaceState(null, "", location.pathname + location.hash); }
+async function proApi(body) {
+  try {
+    const tok = (await client().auth.getSession()).data.session.access_token;
+    const r = await fetch(config.supabaseUrl + "/functions/v1/paystack-pro", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok, apikey: config.supabaseAnonKey }, body: JSON.stringify(body) });
+    return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
+  } catch (e) { return { ok: false, status: 0, j: { error: "Network problem. Please try again." } }; }
+}
+const proSubActive = () => { const s = proS.me && proS.me.subscription; return !!(s && s.pro_until && new Date(s.pro_until) > new Date()); };
+function proBillingHtml() {
+  const me = proS.me, s = me.subscription, act = proSubActive(), locked = act && s.auto_renew, B = proS.bill;
+  const verified = typeof svActive === "function" && svActive();
+  const msg = B.result && B.result.state === "cancelled" ? "Payment cancelled. You haven’t been charged." : B.result && B.result.state === "failed" ? "We couldn’t confirm that payment." + (B.result.ref ? " Reference: " + B.result.ref + "." : "") + " If you were charged, contact support." : B.note;
+  const lbl = { active: "Active", non_renewing: "Active, won’t renew", past_due: "Payment failed, please renew", expired: "Expired", cancelled: "Cancelled", inactive: "Not subscribed" };
+  const cards = PRO_PLANS_UI.map(p => `<div class="card" style="margin:0;display:flex;flex-direction:column;gap:6px;${p.best ? "border:1.5px solid #e11d2e;box-shadow:0 12px 32px rgba(225,29,46,.18)" : ""}">${p.best ? '<span class="pill" style="align-self:flex-start;background:#e11d2e;color:#fff">Best value</span>' : ""}<h3>${p.name}</h3><div style="font-size:26px;font-weight:800;letter-spacing:-.02em">${p.price}<span class="muted" style="font-size:13px;font-weight:600"> ${p.per}</span></div><p class="muted" style="font-size:13px">${p.note}</p><button class="btn ${p.best ? "p" : "s"}" style="margin-top:8px" data-s11="bsub|${p.k}" ${locked || B.busy ? "disabled" : ""}>${B.busy === p.k ? "Opening Paystack…" : locked ? "Subscribed" : act ? "Renew" : "Subscribe"}</button></div>`).join("");
+  const status = s && s.status !== "inactive" ? `<div class="tg"><span>Status</span><b>${lbl[s.status] || s.status}</b></div><div class="tg"><span>Plan</span><b>${esc((PRO_PLANS_UI.find(p => p.k === s.plan) || {}).name || "—")}</b></div><div class="tg"><span>${s.auto_renew ? "Next billing" : "Paid through"}</span><b>${fmtD(s.auto_renew ? s.next_billing : s.pro_until)}</b></div><div class="tg"><span>Auto-renewal</span><b>${s.auto_renew ? "On" : "Off"}</b></div><div class="tg"><span>Red Professional badge</span><b>${act && me.profile.verification_status === "approved" ? (typeof bd === "function" ? bd("pro") : "") + " Active" : "Off"}</b></div>${act && s.auto_renew ? `<button class="btn s" style="margin-top:12px" data-s11="bcancel">Cancel auto-renewal</button><p class="muted" style="font-size:12.5px;margin-top:6px">Your plan stays active until the paid period ends.</p>` : ""}` : "";
+  const hist = proS.bill.payments.length ? `<h3 style="margin:16px 0 4px">Payment history</h3>${proS.bill.payments.map(x => `<div class="tg"><span>${fmtD(x.created_at)} · ${esc((PRO_PLANS_UI.find(p => p.k === x.plan) || {}).name || "")}<br><span class="muted" style="font-size:12px">${esc(x.reference)}</span></span><span style="text-align:right">${x.amount_kobo ? naira(x.amount_kobo) : ""}<br><span class="pill">${x.status}</span></span></div>`).join("")}` : "";
+  return `<div class="card"><h3>Shigo Professional plan</h3><p class="muted" style="margin:4px 0 10px">Includes the Shigo Verified benefits, publishing on Shigo Feed, and the red Professional badge while your plan is active. No results, views or sales are guaranteed.</p>
+  ${msg ? `<div class="banner" style="margin-bottom:10px" role="status">${esc(msg)}</div>` : ""}
+  ${verified ? `<div class="banner" style="margin-bottom:10px"><b>You already have Shigo Verified</b> (paid until ${fmtD(sv.sub.verified_until)}). Professional includes it, and your remaining Verified days are kept. No refund or credit is applied, and nothing is cancelled without your confirmation.<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:500"><input type="checkbox" id="pp-stopsv" style="width:auto;margin-top:3px"> After I subscribe, ask me whether to stop my Shigo Verified auto-renewal.</label></div>` : ""}
+  ${status}<div class="plans" style="margin-top:12px">${cards}</div>${hist}
+  <p class="muted" style="font-size:12.5px;margin-top:10px">Payments are processed securely by Paystack. Your plan turns on only after Paystack confirms your payment. Payment alone never verifies a professional: approval comes first.</p></div>`;
+}
+async function proSubscribe(plan) {
+  const B = proS.bill; if (B.busy) return; B.busy = plan; B.note = ""; B.result = null;
+  try { if ((document.getElementById("pp-stopsv") || {}).checked) localStorage.setItem("shigo-pro-stopsv", "1"); else localStorage.removeItem("shigo-pro-stopsv"); } catch (e) {}
+  render();
+  const { ok, status, j } = await proApi({ action: "init", plan });
+  if (ok && j.url) { location.href = j.url; return; }
+  B.busy = ""; B.note = j.error || (j.message ? "Server said: " + j.message : "Couldn’t start the payment.") + " (code " + (status || "none") + ")"; render();
+}
+async function proVerify(ref) {
+  const B = proS.bill; B.result = { state: "pending", ref }; if (location.hash !== "#pro") location.hash = "pro"; else render();
+  const { ok, j } = await proApi({ action: "verify", reference: ref });
+  if (ok && j.status === "success") { try { localStorage.removeItem("shigo-pro-ref"); } catch (e) {} await loadProfile(); await loadPro(); B.result = { state: "success" }; await proAfterSuccess(); }
+  else if (ok && j.status === "pending" && B.tries < 6) { B.tries++; setTimeout(() => proVerify(ref), 4000); return; }
+  else if (ok && j.status === "pending") return render();
+  else { try { localStorage.removeItem("shigo-pro-ref"); } catch (e) {} B.result = { state: j.status === "abandoned" ? "cancelled" : "failed", ref }; }
+  render();
+}
+async function proAfterSuccess() {   // the only place a Verified renewal can be stopped, and only if you asked and then confirm
+  let flag = null; try { flag = localStorage.getItem("shigo-pro-stopsv"); localStorage.removeItem("shigo-pro-stopsv"); } catch (e) {}
+  if (flag === "1" && typeof svActive === "function" && svActive() && sv.sub.auto_renew && confirm("Stop your Shigo Verified auto-renewal now?\n\nYour paid Verified days stay active until " + fmtD(sv.sub.verified_until) + ". Shigo Professional already includes Verified.")) {
+    const r = await svApi({ action: "cancel" }); flash(r.ok ? "Shigo Verified renewal stopped" : "Couldn’t stop it", r.ok ? "Your paid days are kept." : (r.j.error || "Try again from the Shigo Verified page.")); await loadSv();
+  }
+}
+async function proCancelPlan() {
+  if (!confirm("Stop automatic renewal? Your plan stays active until " + fmtD(proS.me.subscription.pro_until) + ".")) return;
+  const r = await proApi({ action: "cancel" });
+  proS.bill.note = r.ok ? (r.j.stopped ? "Auto-renewal stopped. Your plan stays active until the paid period ends." : "Marked as not renewing. If you see another charge, contact support.") : (r.j.error || "Couldn’t cancel.");
+  await loadPro(); render();
+}
+function proResume() { let ref = null; try { ref = localStorage.getItem("shigo-pro-ref"); } catch (e) {} if (ref) { proS.bill.tries = 0; proVerify(ref); } }
+(function waitForLogin() { let n = 0; const t = setInterval(() => { if (state.session && state.profile) { clearInterval(t); proResume(); } else if (++n > 40) clearInterval(t); }, 700); })();
+/* founder: Professional billing overview */
+async function loadProBilling() {
+  if (!isAdmin()) return; const c = client(), B = proS.admin.bill;
+  const [a, b] = await Promise.all([c.from("pro_subscriptions").select("user_id,plan,status,pro_until,auto_renew").order("updated_at", { ascending: false }).limit(100), c.from("pro_payments").select("reference,user_id,plan,amount_kobo,status,created_at").order("created_at", { ascending: false }).limit(8)]);
+  B.subs = a.data || []; B.pays = b.data || []; B.people = await peopleByIds([...new Set([...B.pays.map(x => x.user_id), ...B.subs.map(x => x.user_id)].filter(Boolean))]); B.loaded = true;
+}
+function proAdminBilling() {
+  const B = proS.admin.bill, now = new Date(), act = B.subs.filter(x => x.pro_until && new Date(x.pro_until) > now).length, pd = B.subs.filter(x => x.status === "past_due").length, exp = B.subs.filter(x => x.status === "expired").length;
+  return `<div class="card"><h3>Professional billing</h3><div class="tg"><span>Active plans</span><b>${act}</b></div><div class="tg"><span>Payment failed</span><b>${pd}</b></div><div class="tg"><span>Expired</span><b>${exp}</b></div>${B.pays.map(x => `<div class="tg"><span>${esc(dname(B.people, x.user_id))}<br><span class="muted" style="font-size:12px">${esc(x.reference)}</span></span><span style="text-align:right">${x.amount_kobo ? naira(x.amount_kobo) : ""}<br><span class="pill">${x.status}</span></span></div>`).join("")}<button class="btn s" style="margin-top:10px" data-s11="bsetup">Create Professional plans (run once)</button></div>`;
 }

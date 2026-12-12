@@ -227,6 +227,9 @@ select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--li
 .vbtn{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.22);color:inherit;flex:none;transition:transform .15s}
 .vbtn:active{transform:scale(.92)}
 .b.in .vbtn{background:var(--surface2)}
+.bdpro svg{filter:drop-shadow(0 0 3px rgba(225,29,46,.65))}
+.shine{animation:shn 3.2s ease-in-out infinite;transform-origin:0 0}
+@keyframes shn{0%{transform:translateX(-4px) skewX(-18deg)}55%,100%{transform:translateX(34px) skewX(-18deg)}}
 .vw{flex:1;display:flex;align-items:center;gap:2px;height:30px;cursor:pointer;min-width:0}
 .vw i{flex:1;min-width:2px;max-width:4px;background:currentColor;border-radius:2px;transition:height .09s,opacity .15s}
 .vm{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font-size:11.5px;min-width:34px}
@@ -585,7 +588,7 @@ function handleAuth(ev, s) {
   if (["SIGNED_OUT", "PASSWORD_RECOVERY", "INITIAL_SESSION"].includes(ev) || (s && !same)) {
     if (!s && !appRoutes.includes(location.hash.slice(1)) === false) location.hash = "welcome";
     render();
-    if (s) setTimeout(async () => { await probeProfile(); await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadSv(); if (typeof loadPro === "function") await loadPro(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); svResume(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
+    if (s) setTimeout(async () => { await probeProfile(); await loadProfile(); await loadS3(); await loadFounder(); await probeCols(); await loadSv(); if (typeof loadPro === "function") await loadPro(); await loadUpdates(); render(); startRealtime(); ensurePush().then(r => { push.status = r; }).catch(() => {}); hideSplash(); svResume(); if (typeof proResume === "function") proResume(); if (verifiedLink) { verifiedLink = false; setTimeout(() => flash("Email verified", "Your email is confirmed. Welcome to Shigo Connect!"), 1100); } }, 0); else hideSplash();
   }
 }
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
@@ -628,7 +631,7 @@ function liveBase(r) {
 }
 const s3 = { q: "", results: null, contacts: [], blocked: [], settings: null, view: null, editing: false, note: "", draft: null };
 const uid = () => state.session.user.id;
-let cols = "id,full_name,username,bio,created_at,avatar_url,badge,premium_until,verified_until";
+let cols = "id,full_name,username,bio,created_at,avatar_url,badge,premium_until,verified_until,pro_until";
 async function peopleByIds(ids) { if (!ids.length) return []; const { data } = await client().from("profiles").select(cols).in("id", ids); return data || []; }
 async function loadS3() {
   const c = client(), me = uid();
@@ -1310,10 +1313,11 @@ const BD = {
   premium: ["Premium member", `<svg viewBox="0 0 24 24"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" fill="#8b5cf6"/><rect x="5" y="19.5" width="14" height="2" rx="1" fill="#8b5cf6"/></svg>`]
 };
 BD.sub = ["Shigo Verified subscriber", `<svg viewBox="0 0 24 24"><defs><linearGradient id="sg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><path d="${SHAPE}" fill="url(#sg2)"/>${CHK}</svg>`];
-const bd = k => `<span class="bd" role="img" title="${BD[k][0]}" aria-label="${BD[k][0]}">${BD[k][1]}</span>`;
+BD.pro = ["Shigo Professional Verified", `<svg viewBox="0 0 24 24"><defs><radialGradient id="rpg" cx=".3" cy=".25" r=".95"><stop offset="0" stop-color="#ff8a8a"/><stop offset=".55" stop-color="#e11d2e"/><stop offset="1" stop-color="#8f0f1a"/></radialGradient><linearGradient id="rps" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="rpc"><path d="${SHAPE}"/></clipPath></defs><path d="${SHAPE}" fill="url(#rpg)"/><path d="M13.4 3.4 7.2 12.8h3.9l-1.1 5.8 6.3-9.9h-4z" fill="#fff" fill-opacity=".17"/><g clip-path="url(#rpc)"><rect class="shine" x="-6" y="0" width="6" height="24" fill="url(#rps)"/></g><path d="M5.2 8.4C7.2 4.6 11 3.1 15 3.7" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.2" stroke-linecap="round"/>${CHK}</svg>`];
+const bd = k => `<span class="bd${k === "pro" ? " bdpro" : ""}" role="img" title="${BD[k][0]}" aria-label="${BD[k][0]}">${BD[k][1]}</span>`;
 const badges = p => {   // gold comes only from the founder UUID; blue/black from the database; premium only from premium_until
   if (!p) return ""; let h = "";
-  if (brand.founder && p.id === brand.founder) h += bd("gold"); else if (p.badge && BD[p.badge]) h += bd(p.badge); else if (p.verified_until && new Date(p.verified_until) > new Date()) h += bd("sub");
+  if (brand.founder && p.id === brand.founder) h += bd("gold"); else if (p.badge && BD[p.badge]) h += bd(p.badge); else if ((p.verified_until && new Date(p.verified_until) > new Date()) || (p.pro_until && new Date(p.pro_until) > new Date())) h += bd("sub");
   if (p.premium_until && new Date(p.premium_until) > new Date()) h += bd("premium");
   return h;
 };
@@ -1979,7 +1983,7 @@ async function svApi(body) {
     return { ok: r.ok, status: r.status, j: await r.json().catch(() => ({})) };
   } catch (e) { return { ok: false, j: { error: "Network problem. Please try again." } }; }
 }
-async function probeProfile() { const { error } = await client().from("profiles").select("verified_until").limit(1); if (error) cols = cols.replace(",verified_until", ""); }
+async function probeProfile() { const { error } = await client().from("profiles").select("verified_until,pro_until").limit(1); if (error) cols = cols.replace(",verified_until", "").replace(",pro_until", ""); }
 async function loadSv() {
   if (!state.session) return; const c = client();
   const [a, b] = await Promise.all([c.from("sv_subscriptions").select("*").eq("user_id", uid()).maybeSingle(), c.from("sv_payments").select("reference,plan,amount_kobo,currency,status,verified_at,period_end,created_at").eq("user_id", uid()).order("created_at", { ascending: false }).limit(10)]);
