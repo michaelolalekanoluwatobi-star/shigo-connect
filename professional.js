@@ -277,9 +277,10 @@ function proModeSwitcher(bare) {   // only people with an approved professional 
 }
 function proModeBanner() {
   const p = proS.me && proS.me.profile; if (!p || p.verification_status !== "approved") return "";
+  const bolt = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>';
   return proS.mode === "professional"
-    ? `<div class="card" style="border-color:#e11d2e"><b>Professional mode</b><p class="muted" style="font-size:13px;margin:4px 0 10px">You are acting as ${esc(p.display_name)} (@${esc(p.handle)}). Your personal chats, contacts and groups are unchanged.</p><div class="cta"><button class="btn s" data-s11="mode|personal">Switch to Personal</button><button class="btn s" data-go="pro">Professional dashboard</button></div></div>`
-    : `<div class="card"><b>Personal mode</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Switch to act as ${esc(p.display_name)}. It is the same Shigo login.</p><button class="btn s" data-s11="mode|professional">Switch to Professional</button></div>`;
+    ? `<div class="card pm-card" style="border-color:#e11d2e"><b>Professional mode</b><p class="muted" style="font-size:13px;margin:4px 0 0">You are acting as ${esc(p.display_name)} (@${esc(p.handle)}). Your personal chats, contacts and groups are unchanged.</p><div class="pm-row"><button class="pm-btn" data-s11="mode|personal">${ic("user")}<span>Switch to Personal</span></button><button class="pm-btn pm-accent" data-go="pro">${ic("group")}<span>Professional dashboard</span></button></div></div>`
+    : `<div class="card pm-card"><b>Personal mode</b><p class="muted" style="font-size:13px;margin:4px 0 0">Switch to act as ${esc(p.display_name)}. It is the same Shigo login.</p><div class="pm-row"><button class="pm-btn pm-red" data-s11="mode|professional">${bolt}<span>Switch to Professional</span></button></div></div>`;
 }
 async function proSetMode(m) {
   if (proS.busyMode) return; proS.busyMode = true;
@@ -290,3 +291,19 @@ async function proSetMode(m) {
   flash(proS.mode === "professional" ? "Professional mode" : "Personal mode", proS.mode === "professional" ? "You are acting as your professional identity." : "Back to your personal account.");
   render();
 }
+
+/* Professional Mode card buttons (Profile page). Styling only; the red switching effect above is untouched. */
+(function () {
+  const css = document.createElement("style");
+  css.textContent = `.pm-card{padding:18px}
+.pm-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.pm-btn{flex:1 1 150px;min-height:46px;max-width:100%;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:16px;font-weight:700;font-size:14.5px;letter-spacing:-.01em;color:var(--text);border:1px solid var(--glass-line);background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.05)),var(--glass);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);box-shadow:0 6px 18px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 0 rgba(255,255,255,.06);transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .2s,filter .2s}
+.pm-btn:active{transform:scale(.96);box-shadow:0 3px 10px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.4)}
+.pm-btn svg{width:18px;height:18px;flex:none;opacity:.92}
+.pm-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-accent{border-color:rgba(225,29,46,.4);box-shadow:0 6px 18px rgba(0,0,0,.16),0 0 0 1px rgba(225,29,46,.12),inset 0 1px 0 rgba(255,255,255,.55)}
+.pm-accent svg{color:#e11d2e;opacity:1}
+.pm-red{color:#fff;border-color:rgba(255,255,255,.3);background:radial-gradient(circle at 25% 0%,rgba(255,255,255,.34),rgba(255,255,255,0) 55%),linear-gradient(135deg,#e11d2e,#8f0f1a);box-shadow:0 8px 22px rgba(225,29,46,.38),inset 0 1px 1px rgba(255,255,255,.65),inset 0 -6px 10px rgba(0,0,0,.14)}
+.pm-red svg{fill:rgba(255,255,255,.2);opacity:1}`;
+  document.head.appendChild(css);
+})();
