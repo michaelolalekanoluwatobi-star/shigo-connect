@@ -3,7 +3,7 @@
 const PRO_CATS = ["Business owner", "Entrepreneur", "Freelancer", "Graphic designer", "Photographer", "Fashion designer", "Artist", "Content creator", "Musician", "Digital marketer", "Developer", "Consultant", "Service provider", "Brand", "Other"];
 const DOC_KINDS = { identity: "Identification", business_registration: "Business registration", portfolio: "Portfolio or work samples", other: "Other evidence" };
 const PRO_LABEL = { pending: "Under review", more_info: "More information needed", approved: "Approved", rejected: "Not approved", suspended: "Suspended", revoked: "Revoked" };
-const proS = { me: null, docs: [], loaded: false, form: null, note: "", busy: "", bill: { payments: [], busy: "", result: null, tries: 0, note: "" }, admin: { bill: { subs: [], pays: [], people: [], loaded: false }, list: [], filter: "pending", sel: null, app: null, docs: [], doc: null, note: "", loaded: false } };
+const proS = { mode: "personal", me: null, docs: [], loaded: false, form: null, note: "", busy: "", bill: { payments: [], busy: "", result: null, tries: 0, note: "" }, admin: { bill: { subs: [], pays: [], people: [], loaded: false }, list: [], filter: "pending", sel: null, app: null, docs: [], doc: null, note: "", loaded: false } };
 const proNote = () => proS.note ? `<div class="banner" style="margin:0 0 12px" role="status">${esc(proS.note)}</div>` : "";
 const proVal = i => (document.getElementById(i) || {}).value || "";
 const proFiles = i => [...(((document.getElementById(i) || {}).files) || [])];
@@ -15,11 +15,13 @@ async function loadPro() {
   const app = proS.me && proS.me.application;
   if (app) { const r = await client().from("pro_documents").select("id,kind,mime,size_bytes,created_at").eq("application_id", app.id).order("created_at"); proS.docs = r.data || []; }
   const pr = await client().from("pro_payments").select("reference,plan,amount_kobo,status,created_at").order("created_at", { ascending: false }).limit(10); proS.bill.payments = pr.data || [];
+  const md = await client().rpc("my_mode"); proS.mode = !md.error && md.data === "professional" ? "professional" : "personal";   // the database decides: a suspended or revoked account is always personal
+  proModeClass();
   proS.loaded = true;
 }
 const proCard = () => {
   const st = proS.me && proS.me.profile ? proS.me.profile.verification_status : null, lbl = PRO_LABEL[st];
-  return `<div class="card"><h3>Shigo Professional</h3><p class="muted" style="margin-bottom:12px">${lbl ? "Status: " + lbl + "." : "For businesses, creators and independent professionals."}</p><button class="btn ${lbl ? "s" : "p"}" data-go="pro">${lbl ? "View application" : "Become a Shigo Professional"}</button></div>`;
+  return `<div class="card"><h3>Shigo Professional</h3><p class="muted" style="margin-bottom:12px">${lbl ? "Status: " + lbl + "." : "For businesses, creators and independent professionals."}${st === "approved" ? " You are in " + (proS.mode === "professional" ? "Professional" : "Personal") + " mode." : ""}</p>${st === "approved" ? `<div style="margin-bottom:12px">${proModeSwitcher(true)}</div>` : ""}<button class="btn ${lbl ? "s" : "p"}" data-go="pro">${lbl ? "View application" : "Become a Shigo Professional"}</button></div>`;
 };
 const proBlank = () => ({ name: "", handle: "", category: PRO_CATS[0], bio: "", location: "", website: "", portfolio: "", contact: "", services: "", evidence: "", kind: "identity" });
 function proRead() {
@@ -138,6 +140,7 @@ function proAdminHtml() {
 }
 async function s11act(a, id) {
   const A = proS.admin; proS.note = ""; A.note = ""; proS.bill.note = "";
+  if (a.startsWith("mode|")) return proSetMode(a.split("|")[1]);
   if (a === "new") proS.form = proBlank();
   else if (a === "cancel") { proS.form = null; }
   else if (a === "resubmit") {
@@ -250,4 +253,40 @@ async function loadProBilling() {
 function proAdminBilling() {
   const B = proS.admin.bill, now = new Date(), act = B.subs.filter(x => x.pro_until && new Date(x.pro_until) > now).length, pd = B.subs.filter(x => x.status === "past_due").length, exp = B.subs.filter(x => x.status === "expired").length;
   return `<div class="card"><h3>Professional billing</h3><div class="tg"><span>Active plans</span><b>${act}</b></div><div class="tg"><span>Payment failed</span><b>${pd}</b></div><div class="tg"><span>Expired</span><b>${exp}</b></div>${B.pays.map(x => `<div class="tg"><span>${esc(dname(B.people, x.user_id))}<br><span class="muted" style="font-size:12px">${esc(x.reference)}</span></span><span style="text-align:right">${x.amount_kobo ? naira(x.amount_kobo) : ""}<br><span class="pill">${x.status}</span></span></div>`).join("")}<button class="btn s" style="margin-top:10px" data-s11="bsetup">Create Professional plans (run once)</button></div>`;
+}
+
+/* ---------- Phase 6: Personal / Professional mode ---------- */
+(function () {
+  const css = document.createElement("style");
+  css.textContent = `.modebar{display:flex;align-items:center;gap:10px;padding:0 16px 8px;flex-wrap:wrap}
+.glassseg{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.04)),var(--glass);border:1px solid var(--glass-line);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);box-shadow:var(--glass-sh),inset 0 1px 0 rgba(255,255,255,.5)}
+.glassseg button{padding:8px 16px;border-radius:12px;font-weight:700;font-size:14px;transition:background .25s,color .25s}
+.glassseg button.on{background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,.08)),var(--surface);color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.15),inset 0 1px 1px rgba(255,255,255,.7)}
+.promode .glassseg button.on{background:radial-gradient(circle at 30% 15%,rgba(255,255,255,.5),rgba(255,255,255,0) 55%),linear-gradient(135deg,#e11d2e,#8f0f1a);color:#fff;box-shadow:0 4px 14px rgba(225,29,46,.4),inset 0 1px 1px rgba(255,255,255,.7)}
+.modeid{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px;min-width:0}
+.promode .bottom{box-shadow:var(--glass-sh),0 0 0 1px rgba(225,29,46,.45),0 0 20px rgba(225,29,46,.22),inset 0 1px 0 rgba(255,255,255,.55)}`;
+  document.head.appendChild(css);
+})();
+function proModeClass() { document.body.classList.toggle("promode", proS.mode === "professional"); }
+const proBadgeHtml = () => proSubActive() && proS.me && proS.me.profile && proS.me.profile.verification_status === "approved" && typeof bd === "function" ? bd("pro") : "";
+function proModeSwitcher(bare) {   // only people with an approved professional identity ever see it
+  const p = proS.me && proS.me.profile; if (!p || p.verification_status !== "approved") return "";
+  const m = proS.mode, b = (v, l) => `<button class="${m === v ? "on" : ""}" data-s11="mode|${v}" aria-pressed="${m === v}">${l}</button>`;
+  const sw = `<div class="seg glassseg" role="group" aria-label="Account mode">${b("personal", "Personal")}${b("professional", "Professional")}</div>`;
+  return bare ? sw : `<div class="modebar">${sw}${m === "professional" ? `<div class="modeid" title="You are posting as your professional identity">${avatar(p.display_name, "sm", p.avatar_url)}<span class="nm">${esc(p.display_name)}</span>${proBadgeHtml()}</div>` : ""}</div>`;
+}
+function proModeBanner() {
+  const p = proS.me && proS.me.profile; if (!p || p.verification_status !== "approved") return "";
+  return proS.mode === "professional"
+    ? `<div class="card" style="border-color:#e11d2e"><b>Professional mode</b><p class="muted" style="font-size:13px;margin:4px 0 10px">You are acting as ${esc(p.display_name)} (@${esc(p.handle)}). Your personal chats, contacts and groups are unchanged.</p><div class="cta"><button class="btn s" data-s11="mode|personal">Switch to Personal</button><button class="btn s" data-go="pro">Professional dashboard</button></div></div>`
+    : `<div class="card"><b>Personal mode</b><p class="muted" style="font-size:13px;margin:4px 0 10px">Switch to act as ${esc(p.display_name)}. It is the same Shigo login.</p><button class="btn s" data-s11="mode|professional">Switch to Professional</button></div>`;
+}
+async function proSetMode(m) {
+  if (proS.busyMode) return; proS.busyMode = true;
+  const { data, error } = await client().rpc("set_mode", { p_mode: m });
+  proS.busyMode = false;
+  if (error) { flash("Couldn’t switch", error.message); await loadPro(); return render(); }
+  proS.mode = data === "professional" ? "professional" : "personal"; proModeClass();
+  flash(proS.mode === "professional" ? "Professional mode" : "Personal mode", proS.mode === "professional" ? "You are acting as your professional identity." : "Back to your personal account.");
+  render();
 }
