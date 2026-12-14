@@ -123,6 +123,7 @@ async function feedOpenPro(handle) {
   const { data } = await client().from("pro_page").select("*").eq("handle", handle).maybeSingle();
   if (!data) { feedS.profile.missing = true; return render(); }
   feedS.profile.data = data; render();
+  if (!(typeof proS !== "undefined" && proS.me && proS.me.profile && proS.me.profile.handle === handle)) client().rpc("pro_profile_view", { p_handle: handle });
   const r = await client().from("feed_view").select("*").eq("pro_id", data.id).order("created_at", { ascending: false }).limit(20);
   feedS.profile.posts = r.data || []; feedS.profile.loadedPosts = true; render();
 }

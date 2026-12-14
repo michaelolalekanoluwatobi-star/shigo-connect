@@ -545,6 +545,7 @@ document.addEventListener("click", e => {
   else if (d.s11 && typeof s11act === "function") s11act(d.s11, d.id);
   else if (d.s12 && typeof s12act === "function") s12act(d.s12);
   else if (d.st && typeof stAct === "function") stAct(d.st);
+  else if (d.ins && typeof inAct === "function") inAct(d.ins);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -2065,5 +2066,6 @@ if (window.supabase) subscribe(); else hideSplash();
 <script src="professional.js" defer></script>
 <script src="feed.js" defer></script>
 <script src="status.js" defer></script>
+<script src="insights.js" defer></script>
 </body>
 </html>

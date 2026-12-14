@@ -71,6 +71,7 @@ function viewPro() {
     ${a && a.reviewer_note ? `<div class="banner" style="margin-top:10px"><b>Message from Shigo:</b><br>${esc(a.reviewer_note)}</div>` : ""}
     ${st === "more_info" || st === "rejected" ? `<button class="btn p" style="margin-top:12px" data-s11="resubmit">${st === "rejected" ? "Apply again" : "Update and resubmit"}</button>` : ""}
     ${st === "approved" ? `<p class="muted" style="font-size:13px;margin-top:10px">Your red Professional badge and publishing on Shigo Feed turn on only while your plan is active.</p>` : ""}</div>
+  ${st === "approved" && typeof proInsightsHtml === "function" ? proInsightsHtml() : ""}
   ${st === "approved" ? proBillingHtml() : ""}
   ${proS.docs.length || canAdd ? `<div class="card"><h3>Your documents</h3>${proS.docs.map(d => `<div class="tg"><span>${esc(DOC_KINDS[d.kind] || d.kind)}</span><span class="muted" style="font-size:12px">${Math.max(1, Math.round(d.size_bytes / 1024))} KB · ${fmtD(d.created_at)}</span></div>`).join("") || '<p class="muted">No documents yet.</p>'}
     ${canAdd ? `<label for="pd-kind">Add another document</label><select id="pd-kind">${Object.entries(DOC_KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select><input id="pd-files" type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp" style="margin-top:8px"><button class="btn s" style="margin-top:10px" data-s11="adddoc">Upload</button>` : ""}</div>` : ""}
