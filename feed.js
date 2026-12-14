@@ -3,6 +3,7 @@
 const FEED_KINDS = { text: "Update", image: "Photo post", product: "Product showcase", service: "Service showcase", announcement: "Announcement", portfolio: "Portfolio", update: "Professional update" };
 const feedS = { tab: "all", tag: "", posts: [], more: true, loading: false, loaded: false, compose: null, busy: "", note: "", profile: null, seen: new Set(), sheet: null };
 let feedIO = null;
+const feedMod = () => typeof modHas === "function" ? modHas("feed.moderate") : isAdmin();
 const feedUrl = p => config.supabaseUrl + "/storage/v1/object/public/feed-media/" + p;
 const feedCan = () => typeof proS !== "undefined" && proS.mode === "professional" && !!(proS.me && proS.me.can_publish);
 const feedVal = i => (document.getElementById(i) || {}).value || "";
@@ -69,7 +70,7 @@ function postHtml(p) {
   const right = p.mine ? `<button class="fp-follow" data-s12="del|${p.id}">Delete</button>` : `<button class="fp-follow${p.following ? " on" : ""}" data-s12="follow|${p.pro_id}|${p.following ? 0 : 1}">${p.following ? "Following" : "Follow"}</button>`;
   return `<div class="card feedpost" data-post="${p.id}"><div class="fp-h"><button class="fp-who" data-s12="prof|${esc(p.handle)}">${avatar(p.display_name, "sm", p.avatar_url)}<span class="nm"><b>${esc(p.display_name)}</b>${p.badge_active ? bd("pro") : ""}<br><small class="muted">${esc(p.category)} · ${ago(p.created_at)}${p.kind !== "text" && FEED_KINDS[p.kind] ? " · " + FEED_KINDS[p.kind] : ""}</small></span></button>${right}</div>
   ${p.body ? `<div class="fp-body">${feedText(p.body)}</div>` : ""}${imgs}${host ? `<a class="fp-link" href="${esc(p.link_url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(host)}</a>` : ""}
-  <div class="fp-bar">${act("like|" + p.id + "|" + (p.liked ? 0 : 1), FI.heart, p.like_count, p.liked, "Like")}${act("comments|" + p.id, FI.comment, p.comment_count, false, "Comments")}${act("share|" + p.id, FI.share, p.share_count, false, "Share")}${act("save|" + p.id + "|" + (p.saved ? 0 : 1), FI.save, p.saved ? p.save_count : null, p.saved, "Save", "sv")}<span class="fa views" title="Views">${FI.eye}<span>${fmtCount(p.view_count)}</span></span>${isAdmin() && !p.mine ? `<button class="fa" data-s12="del|${p.id}" aria-label="Remove post (moderator)" style="color:#e5484d">Remove</button>` : ""}<button class="fa" data-s12="report|${p.id}" aria-label="Report post">Report</button></div></div>`;
+  <div class="fp-bar">${act("like|" + p.id + "|" + (p.liked ? 0 : 1), FI.heart, p.like_count, p.liked, "Like")}${act("comments|" + p.id, FI.comment, p.comment_count, false, "Comments")}${act("share|" + p.id, FI.share, p.share_count, false, "Share")}${act("save|" + p.id + "|" + (p.saved ? 0 : 1), FI.save, p.saved ? p.save_count : null, p.saved, "Save", "sv")}<span class="fa views" title="Views">${FI.eye}<span>${fmtCount(p.view_count)}</span></span>${feedMod() && !p.mine ? `<button class="fa" data-s12="del|${p.id}" aria-label="Remove post (moderator)" style="color:#e5484d">Remove</button>` : ""}<button class="fa" data-s12="report|${p.id}" aria-label="Report post">Report</button></div></div>`;
 }
 const feedListHtml = () => feedS.posts.length ? feedS.posts.map(postHtml).join("") + (feedS.more ? `<button class="btn s" style="width:100%;margin-bottom:90px" data-s12="more">${feedS.loading ? "Loading…" : "Load more"}</button>` : `<p class="muted" style="text-align:center;margin:10px 0 90px">You’re all caught up.</p>`) : `<div class="card empty" style="margin:0 auto"><h3>${feedS.loading || !feedS.loaded ? "Loading…" : feedS.tab === "following" ? "Nothing from people you follow yet" : feedS.tag ? "No posts with #" + esc(feedS.tag) : "No posts yet"}</h3>${feedS.tab === "following" ? "Follow professionals to see their posts here." : "Verified professionals will share their work here."}</div>`;
 function paintFeed() { const l = document.getElementById("feedlist"); if (l) l.innerHTML = feedListHtml(); feedAfter(); }
@@ -150,7 +151,7 @@ const feedCBadge = c => c.is_pro ? (c.badge_active ? bd("pro") : "") : badges({ 
 function sheetListHtml() {
   const S = feedS.sheet; if (!S.loaded) return `<p class="muted" style="padding:14px 0">Loading…</p>`;
   const top = S.list.filter(c => !c.parent_id), kids = id => S.list.filter(c => c.parent_id === id);
-  const one = (c, r) => `<div class="fc${r ? " fc-r" : ""}">${avatar(c.name, "sm", c.avatar_url)}<div class="fc-b"><b>${esc(c.name)}</b>${feedCBadge(c)}<span class="muted" style="font-size:12px"> ${ago(c.created_at)}${c.edited_at ? " · edited" : ""}</span><p>${linkify(c.body)}</p><div class="fc-a">${r ? "" : `<button data-s12="creply|${c.id}">Reply</button>`}${c.mine ? `<button data-s12="cedit|${c.id}">Edit</button><button data-s12="cdel|${c.id}">Delete</button>` : isAdmin() ? `<button data-s12="cdel|${c.id}">Remove</button>` : ""}</div></div></div>`;
+  const one = (c, r) => `<div class="fc${r ? " fc-r" : ""}">${avatar(c.name, "sm", c.avatar_url)}<div class="fc-b"><b>${esc(c.name)}</b>${feedCBadge(c)}<span class="muted" style="font-size:12px"> ${ago(c.created_at)}${c.edited_at ? " · edited" : ""}</span><p>${linkify(c.body)}</p><div class="fc-a">${r ? "" : `<button data-s12="creply|${c.id}">Reply</button>`}${c.mine ? `<button data-s12="cedit|${c.id}">Edit</button><button data-s12="cdel|${c.id}">Delete</button>` : `<button data-s12="crep|${c.id}">Report</button>${feedMod() ? `<button data-s12="cdel|${c.id}">Remove</button>` : ""}`}</div></div></div>`;
   return top.length ? top.map(c => one(c, false) + kids(c.id).map(k => one(k, true)).join("")).join("") : `<p class="muted" style="padding:14px 0">No comments yet. Start the conversation.</p>`;
 }
 function mountSheet() {
@@ -210,7 +211,8 @@ async function s12act(a) {
   if (k === "prof") return feedOpenPro(x);
   if (k === "pback") { feedS.profile = null; return render(); }
   if (k === "del") { if (!confirm("Delete this post?")) return; const { error } = await c.rpc("feed_delete", { p_post: x }); if (error) return flash("Couldn’t delete", error.message); feedS.posts = feedS.posts.filter(p => p.id !== x); if (feedS.profile) feedS.profile.posts = feedS.profile.posts.filter(p => p.id !== x); flash("Post removed", ""); return render(); }
-  if (k === "report") { sup.form = { kind: "complaint", ru: "", cat: "", sub: "Report Feed post", body: "Post: " + location.origin + "/#fp-" + x + "\n\nWhat is wrong with it?" }; sup.sel = null; return go("support"); }
+  if (k === "report") return modReportOpen("post", x);
+  if (k === "crep") return modReportOpen("comment", x);
   if (k === "new") { feedS.compose = { kind: "text", body: "", link: "" }; return render(); }
   if (k === "cancel") { feedS.compose = null; return render(); }
   if (k === "publish") return feedPublish();

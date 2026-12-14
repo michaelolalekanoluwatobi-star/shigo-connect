@@ -95,7 +95,7 @@ async function stShow() {
   const lnk = host ? `<a class="fp-link" href="${esc(it.link_url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(host)}</a>` : "";
   const bot = mine ? `<div class="stv-mine"><button data-st="viewers">👁 ${fmtCount ? fmtCount(it.views || 0) : it.views || 0}${it.reactions ? " · " + it.reactions + " ❤️" : ""}</button><button data-st="del">Delete</button></div>`
     : `<div class="stv-emo">${ST_EMO.map(e => `<button data-st="react|${e}" class="${it.my_reaction === e ? "on" : ""}" aria-label="React ${e}">${e}</button>`).join("")}</div>${pro ? "" : `<div class="stv-rep"><input type="text" id="stin" maxlength="500" placeholder="Reply to ${esc(String(g.name || "").split(" ")[0])}" aria-label="Reply"><button class="btn p" data-st="send" style="padding:10px 16px">Send</button></div>`}`;
-  o.innerHTML = `<div class="stv-bars">${bars}</div><div class="stv-top">${avatar(g.name, "sm", g.avatar_url)}<div class="who">${esc(mine ? "My status" : g.name)}${pro ? bd("pro") : ""}<small>${ago(it.created_at)}${mine && it.audience ? " · " + ({ friends: "Mutual friends", contacts: "My contacts", followers: "Followers" }[it.audience] || "") : ""}</small></div><button class="stv-x" data-st="close" aria-label="Close">✕</button></div>
+  o.innerHTML = `<div class="stv-bars">${bars}</div><div class="stv-top">${avatar(g.name, "sm", g.avatar_url)}<div class="who">${esc(mine ? "My status" : g.name)}${pro ? bd("pro") : ""}<small>${ago(it.created_at)}${mine && it.audience ? " · " + ({ friends: "Mutual friends", contacts: "My contacts", followers: "Followers" }[it.audience] || "") : ""}</small></div>${mine ? "" : `<button class="stv-x" data-st="rep" aria-label="Report status">⚑</button>`}<button class="stv-x" data-st="close" aria-label="Close">✕</button></div>
   <div class="stv-body" id="stbody" style="${it.kind === "text" ? "background:" + ST_BG[it.bg || 0] + ";margin:0 10px;border-radius:22px" : ""}">${media}${cap}${lnk}</div><div class="stv-bot">${bot}</div>`;
   if (!mine && !it.seen) { it.seen = true; g.all_seen = g.items.every(x => x.seen); client().rpc("status_view", { p_id: it.id }); }
   const bar = document.getElementById("stb" + V.ii), vid = o.querySelector("video");
@@ -185,6 +185,7 @@ async function stAct(a) {
   if (k === "vclose") { const s = document.querySelector("#stview .stv-sheet"); if (s) s.remove(); if (V) V.paused = false; return; }
   if (k === "viewers") return stViewers();
   if (k === "send") return stReply();
+  if (k === "rep" && V) return modReportOpen("status", V.groups[V.gi].items[V.ii].id);
   if (k === "react" && V) {
     const it = V.groups[V.gi].items[V.ii], off = it.my_reaction === x, prev = it.my_reaction; it.my_reaction = off ? null : x;
     document.querySelectorAll(".stv-emo button").forEach(b => b.classList.toggle("on", b.dataset.st === "react|" + it.my_reaction));
