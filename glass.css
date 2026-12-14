@@ -1,0 +1,17 @@
+/* Shigo Liquid Glass polish (Stage 11). Loaded last. Only adds: readable status colours, touch targets, scroll containment, skeleton loaders. */
+:root{--ok:#0a7a40;--bad:#c4232c;--hot:#c8102e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ok:#3ddc97;--bad:#ff7a80;--hot:#ff7a85}}
+:root[data-theme="dark"]{--ok:#3ddc97;--bad:#ff7a80;--hot:#ff7a85}
+button{-webkit-tap-highlight-color:transparent}
+:root .in-t .up{color:var(--ok)}:root .in-t .dn{color:var(--bad)}
+:root .fa.on{color:var(--hot)}:root .fa.sv.on{color:var(--brand)}
+:root .mod-chip button{color:var(--bad)}
+.feedpost{box-shadow:inset 0 1px 0 var(--glass-line),var(--shadow)}
+.fa{min-height:40px}.fp-follow{min-height:36px}.fc-a button{padding:8px 6px}.fp-tag:active,.fa:active{opacity:.7}
+.ststrip{-webkit-mask-image:linear-gradient(90deg,#000 90%,transparent);mask-image:linear-gradient(90deg,#000 90%,transparent)}
+#csheet,#modrep,#stview,#stcomp,.cs-list,.stv-sheet,.rp-panel{overscroll-behavior:contain}
+.sk{position:relative;overflow:hidden;background:var(--surface2);border-radius:10px}
+.sk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);animation:skm 1.3s infinite}
+@keyframes skm{to{transform:translateX(100%)}}
+.sk-card{padding:14px;margin-bottom:12px}.sk-row{display:flex;gap:10px;align-items:center;margin-bottom:12px}.sk-av{width:44px;height:44px;border-radius:50%;flex:none}
+.sk-l{height:12px;margin:8px 0}.sk-img{height:180px;border-radius:16px;margin-top:10px}
