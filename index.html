@@ -544,6 +544,7 @@ document.addEventListener("click", e => {
   else if (d.s10) s10act(d.s10, d.id);
   else if (d.s11 && typeof s11act === "function") s11act(d.s11, d.id);
   else if (d.s12 && typeof s12act === "function") s12act(d.s12);
+  else if (d.st && typeof stAct === "function") stAct(d.st);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -801,7 +802,7 @@ function paneHtml() {
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
-  return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", `<span style="display:inline-flex;gap:4px"><button class="icon-btn" data-go="contacts" aria-label="Contacts">${ic("users")}</button>${themeBtn()}</span>`)}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
+  return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", `<span style="display:inline-flex;gap:4px"><button class="icon-btn" data-go="contacts" aria-label="Contacts">${ic("users")}</button>${themeBtn()}</span>`)}${typeof statusStrip === "function" ? statusStrip() : ""}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
 }
 function paintList() { const el = document.getElementById("items"); if (el) { const hh = listHtml(); if (el._h !== hh) { el.innerHTML = hh; el._h = hh; } } paintBadge(); }
 function paintThread(force) {
@@ -817,6 +818,7 @@ function afterRender() {   // a chat always opens at the newest message
   const m = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
   if (document.getElementById("supbody")) supRefresh();
   if (typeof feedAfter === "function") feedAfter();
+  if (typeof statusAfter === "function") statusAfter();
   if (rec.active) { if (document.getElementById("msgs") && chat.active === rec.cid) mountRec(); else recCancel(); }
   if (document.getElementById("grpbody")) { if (!grp.loaded) { grp.loaded = true; loadGroups().then(paintGrp); } if (grp.deep) { const d = grp.deep; grp.deep = null; s8act("view", d); } }
   if (document.getElementById("admstats")) loadStats();
@@ -2062,5 +2064,6 @@ if (window.supabase) subscribe(); else hideSplash();
 </script>
 <script src="professional.js" defer></script>
 <script src="feed.js" defer></script>
+<script src="status.js" defer></script>
 </body>
 </html>
