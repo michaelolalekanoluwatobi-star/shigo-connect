@@ -381,6 +381,7 @@ const theme = {
 
 /* 5. ICONS + HELPERS */
 const paths = {
+  feed: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h5",
   stop: "M6 6h12v12H6z",
   mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3ZM19 11a7 7 0 0 1-14 0M12 18v3",
   pause: "M8 5v14M16 5v14",
@@ -455,7 +456,7 @@ function viewAuth(mode) {
   </form></div>`;
 }
 
-const tabs = [["chats","chat","Chats"],["contacts","users","Contacts"],["groups","group","Groups"],["alerts","bell","Alerts"],["profile","user","Profile"],["prefs","gear","Settings"]];
+const tabs = [["chats","chat","Chats"],["feed","feed","Feed"],["groups","group","Groups"],["alerts","bell","Alerts"],["profile","user","Profile"],["prefs","gear","Settings"]];
 const navHtml = (cls, cur) => tabs.map(([r, i, l]) => `<button class="nbtn ${cur === r ? "on" : ""}" data-go="${r}" ${cur === r ? 'aria-current="page"' : ""}>${ic(i)}<span>${l}</span>${r === "chats" || r === "alerts" ? `<i class="nbadge" data-badge="${r}">${badgeVal(r)}</i>` : ""}</button>`).join("");
 
 function chatList() {
@@ -501,15 +502,16 @@ function viewSection(r) {
 
 function viewApp(r) {
   return `<div id="app" class="${state.open && r === "chats" && (state.session ? chat.active : state.convo) ? "inthread" : ""}">${state.session ? "" : '<div class="demo">Demo preview: sample people and messages, not real. Accounts and sending are not live yet.</div>'}
-  <div class="shell"><nav class="nav" aria-label="Main">${logoMark}<div style="height:12px"></div>${navHtml("", r)}</nav>
-  <div class="main-wrap" style="flex:1;min-width:0;display:flex;flex-direction:column">${viewSection(r)}<nav class="bottom" aria-label="Main">${navHtml("", r)}</nav></div></div></div>`;
+  <div class="shell"><nav class="nav" aria-label="Main">${logoMark}<div style="height:12px"></div>${navHtml("", r === "contacts" ? "chats" : r)}</nav>
+  <div class="main-wrap" style="flex:1;min-width:0;display:flex;flex-direction:column">${viewSection(r)}<nav class="bottom" aria-label="Main">${navHtml("", r === "contacts" ? "chats" : r)}</nav></div></div></div>`;
 }
 
 /* 7. ROUTER — hash routes: welcome, login, register, chats, contacts, groups, alerts, profile, prefs */
-const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified", "pro"];
+const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified", "pro", "contacts"];
 function render() {
   let r = location.hash.slice(1) || "welcome";
   if (/^g-[0-9a-f-]{36}$/i.test(r) && state.session) { grp.deep = r.slice(2); history.replaceState(null, "", location.pathname + "#groups"); r = "groups"; }
+  if (/^(fp-[0-9a-f-]{36}|pp-[a-z0-9_]{3,30})$/i.test(r) && state.session) { window.__feedDeep = r; history.replaceState(null, "", location.pathname + "#feed"); r = "feed"; }
   if (state.session && !appRoutes.includes(r)) r = "chats";
   if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
   const root = document.getElementById("root");
@@ -541,6 +543,7 @@ document.addEventListener("click", e => {
   else if (d.s9) s9act(d.s9, d.id);
   else if (d.s10) s10act(d.s10, d.id);
   else if (d.s11 && typeof s11act === "function") s11act(d.s11, d.id);
+  else if (d.s12 && typeof s12act === "function") s12act(d.s12);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -690,7 +693,7 @@ function viewPerson(p) {
 function viewContacts() {
   if (s3.view) return viewPerson(s3.view);
   const res = s3.results === null ? "" : `<h3 style="margin-bottom:8px">Results</h3>` + (s3.results.length ? s3.results.map(p => personRow(p, isC(p.id) ? "Contact" : isB(p.id) ? "Blocked" : "")).join("") : `<p class="muted">No people found.</p>`);
-  return `<div class="page">${bar("Contacts", themeBtn())}
+  return `<div class="page">${bar("Contacts", `<span style="display:inline-flex;gap:4px"><button class="icon-btn" data-go="chats" aria-label="Back to chats">${ic("back")}</button>${themeBtn()}</span>`)}
   <div style="display:flex;gap:8px;margin-bottom:14px"><input type="text" id="cs" style="flex:1;min-width:0" placeholder="Search by name or username" value="${esc(s3.q)}" aria-label="Search people"><button class="btn p" data-s3="search">Search</button></div>${noteHtml()}${res}
   <h3 style="margin:16px 0 8px">My contacts</h3>${s3.contacts.length ? s3.contacts.map(p => personRow(p)).join("") : `<p class="muted">No contacts yet. Search for someone above.</p>`}</div>`;
 }
@@ -714,6 +717,7 @@ function viewPrefs() {
   ${svCard()}${typeof proCard === "function" ? proCard() : ""}${notifCard()}${securityCard()}${supportCard()}${aboutCard()}<div class="card"><h3>Coming later</h3><div class="tg"><span>Change password and delete account</span><span class="pill">Later</span></div></div></div>`;
 }
 function liveSection(r) {
+  if (r === "feed") return typeof viewFeed === "function" ? viewFeed() : `<div class="page">${bar("Feed")}<p class="muted">Loading…</p></div>`;
   if (r === "pro") return typeof viewPro === "function" ? viewPro() : `<div class="page">${bar("Shigo Professional")}<p class="muted">Loading…</p></div>`;
   if (r === "verified") return viewVerified();
   if (r === "groups") return viewGroups();
@@ -797,7 +801,7 @@ function paneHtml() {
 }
 function viewChats() {
   if (!chat.loaded) { chat.loaded = true; loadConvos().then(() => { paintList(); paintThread(false); }); }
-  return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", themeBtn())}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
+  return `<div class="main ${state.open && chat.active ? "open" : ""}"><div class="list">${bar("Chats", `<span style="display:inline-flex;gap:4px"><button class="icon-btn" data-go="contacts" aria-label="Contacts">${ic("users")}</button>${themeBtn()}</span>`)}<div class="search"><input type="text" id="cq" placeholder="Search chats" aria-label="Search chats"></div><div class="items" id="items">${listHtml()}</div></div><div class="pane" id="pane">${paneHtml()}</div></div>`;
 }
 function paintList() { const el = document.getElementById("items"); if (el) { const hh = listHtml(); if (el._h !== hh) { el.innerHTML = hh; el._h = hh; } } paintBadge(); }
 function paintThread(force) {
@@ -812,6 +816,7 @@ function paintThread(force) {
 function afterRender() {   // a chat always opens at the newest message
   const m = document.getElementById("msgs"), c = chat.convos.find(x => x.id === chat.active);
   if (document.getElementById("supbody")) supRefresh();
+  if (typeof feedAfter === "function") feedAfter();
   if (rec.active) { if (document.getElementById("msgs") && chat.active === rec.cid) mountRec(); else recCancel(); }
   if (document.getElementById("grpbody")) { if (!grp.loaded) { grp.loaded = true; loadGroups().then(paintGrp); } if (grp.deep) { const d = grp.deep; grp.deep = null; s8act("view", d); } }
   if (document.getElementById("admstats")) loadStats();
@@ -2056,5 +2061,6 @@ render();
 if (window.supabase) subscribe(); else hideSplash();
 </script>
 <script src="professional.js" defer></script>
+<script src="feed.js" defer></script>
 </body>
 </html>
