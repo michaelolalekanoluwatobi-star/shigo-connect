@@ -1,74 +1,120 @@
-// Shigo webhook router. Paystack allows ONE webhook address per mode, but Shigo now has two products (Verified and Professional).
-// This function verifies the Paystack signature, works out which product an event belongs to, and forwards the ORIGINAL, untouched
-// request to that product's own function, which checks the signature again. Anything it cannot place goes to the existing Verified
-// function exactly as before, so current Shigo Verified subscribers are never affected.
+// Shigo Connect server function: sends push notifications and deletes accounts.
+// Supabase injects SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY automatically. You do not paste any secret.
+import webpush from "npm:web-push@3.6.7";
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const URL_ = Deno.env.get("SUPABASE_URL")!;
-const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const SECRET = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
-const WSECRET = Deno.env.get("PAYSTACK_WEBHOOK_SECRET") || SECRET;
-const MODE = SECRET.startsWith("sk_live_") ? "live" : "test";
-const db = createClient(URL_, SERVICE, { auth: { persistSession: false } });
-const text = (s: string, status = 200) => new Response(s, { status, headers: { "Content-Type": "application/json" } });
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-push-secret",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
-async function hmacHex(key: string, msg: string, algo: string) {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(key), { name: "HMAC", hash: algo }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
-  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-function safeEq(a: string, b: string) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
-async function sigOk(raw: string, header: string) {
-  const s = header.trim().toLowerCase().replace(/^sha(256|512)=/, "");
-  const algo = s.length === 64 ? "SHA-256" : s.length === 128 ? "SHA-512" : "";
-  if (!algo) return false;
-  for (const key of new Set([WSECRET, SECRET].filter(Boolean))) if (safeEq(await hmacHex(key, raw, algo), s)) return true;
-  return false;
+// Deletes every file inside one person's folder of a bucket, page by page. Returns false if anything could not be removed.
+async function removeFolder(bucket: string, folder: string): Promise<boolean> {
+  try {
+    for (let i = 0; i < 50; i++) {
+      const { data, error } = await db.storage.from(bucket).list(folder, { limit: 1000 });
+      if (error) return false;
+      if (!data?.length) return true;
+      const r = await db.storage.from(bucket).remove(data.map((x) => `${folder}/${x.name}`));
+      if (r.error) return false;
+    }
+    return false;
+  } catch (_e) { return false; }
 }
 
-// Which product does this event belong to? "has" looks a value up in one of our tables.
-async function pickTarget(ev: any, has: (table: string, col: string, val: string) => Promise<boolean>): Promise<string> {
-  const d = ev?.data ?? {}, ref = String(d.reference ?? "");
-  if (ref.startsWith("pro_")) return "paystack-pro";
-  if (ref.startsWith("sv_")) return "paystack";
-  const plan = d.plan?.plan_code ?? d.plan_object?.plan_code ?? d.subscription?.plan?.plan_code ?? (typeof d.plan === "string" ? d.plan : null);
-  if (plan) {
-    if (await has("pro_plans", "code", plan)) return "paystack-pro";
-    if (await has("sv_plans", "code", plan)) return "paystack";
+// Push keys are created here, on first use, and stay in a table only this function can read.
+async function cfg() {
+  const read = async () => (await db.from("push_config").select("*").eq("id", 1).single()).data;
+  let c = await read();
+  if (!c.public_key) {
+    const k = webpush.generateVAPIDKeys();
+    await db.from("push_config").update({ public_key: k.publicKey, private_key: k.privateKey }).eq("id", 1).is("public_key", null);
+    c = await read();
   }
-  const sub = d.subscription_code ?? d.subscription?.subscription_code;
-  if (sub) {
-    if (await has("pro_subscriptions", "subscription_code", sub)) return "paystack-pro";
-    if (await has("sv_subscriptions", "subscription_code", sub)) return "paystack";
-  }
-  const cust = d.customer?.customer_code;
-  if (cust) {
-    const p = await has("pro_subscriptions", "customer_code", cust), v = await has("sv_subscriptions", "customer_code", cust);
-    if (p && !v) return "paystack-pro";
-  }
-  return "paystack";   // the default keeps today's behaviour for everything not clearly Professional
+  return c;
+}
+async function userFrom(req: Request) {
+  const t = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!t) return null;
+  const { data } = await db.auth.getUser(t);
+  return data?.user ?? null;
+}
+async function pushTo(subs: any[], msg: Record<string, string>) {
+  let sent = 0, failed = 0;
+  await Promise.allSettled(subs.map(async (s) => {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_key } }, JSON.stringify(msg), { TTL: 3600 });
+      sent++;
+    } catch (e) {
+      failed++;
+      if (e?.statusCode === 404 || e?.statusCode === 410) await db.from("push_subscriptions").delete().eq("id", s.id);
+    }
+  }));
+  return { sent, failed };
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "GET" || req.method === "HEAD") return text(JSON.stringify({ ok: true, router: true, mode: MODE }));
-  if (req.method !== "POST") return text(JSON.stringify({ error: "bad request" }), 405);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const raw = await req.text();
-    const sig = req.headers.get("x-paystack-signature") ?? req.headers.get("x-paystack-signature-256");
-    let target = "paystack", headers: Record<string, string> = { "Content-Type": "application/json", Authorization: "Bearer " + SERVICE, apikey: SERVICE };
-    if (sig) {
-      if (!SECRET || !(await sigOk(raw, sig))) return text(JSON.stringify({ error: "bad signature" }), 401);
-      headers["x-paystack-signature"] = sig;
-      let ev: any = {}; try { ev = JSON.parse(raw); } catch (_) { /* a signed non-JSON ping still goes to the default */ }
-      target = await pickTarget(ev, async (t, c, v) => { const r = await db.from(t).select(c, { head: true, count: "exact" }).eq(c, v); return (r.count ?? 0) > 0 && !r.error && (t.startsWith("pro_") ? true : true); });
-      if (target === "paystack-pro") { const { count } = await db.from("pro_plans").select("key", { count: "exact", head: true }); if (!count) target = "paystack"; }   // Professional not set up: leave everything with the existing function
-    } else {
-      const a = req.headers.get("authorization"); if (a) headers.Authorization = a;   // not a webhook: pass user requests through unchanged
+    const c = await cfg();
+    if (req.method === "GET") {
+      return new URL(req.url).searchParams.get("action") === "key" ? json({ key: c.public_key }) : json({ error: "bad request" }, 400);
     }
-    const r = await fetch(`${URL_}/functions/v1/${target}`, { method: "POST", headers, body: raw });
-    return text(await r.text(), r.status);   // the product function's answer (and status) goes back to Paystack, so failures are retried
+    const body = await req.json().catch(() => ({}));
+    webpush.setVapidDetails("https://shigo-connect.pages.dev", c.public_key, c.private_key);
+
+    // A signed-in user tests their own device.
+    if (body.action === "test") {
+      const u = await userFrom(req);
+      if (!u) return json({ error: "Please sign in." }, 401);
+      const { data: subs } = await db.from("push_subscriptions").select("*").eq("user_id", u.id);
+      const r = await pushTo(subs ?? [], { title: "Shigo Connect", body: "Notifications are working on this device.", tag: "test" });
+      return json({ devices: (subs ?? []).length, ...r });
+    }
+    // A signed-in user deletes their own account. The founder account is protected.
+    if (body.action === "delete-account") {
+      const u = await userFrom(req);
+      if (!u) return json({ error: "Please sign in." }, 401);
+      const { data: f } = await db.from("platform_founder").select("user_id").maybeSingle();
+      if (f?.user_id === u.id) return json({ error: "The founder account cannot be deleted here." }, 403);
+      // Remove this person's own files (profile and group pictures, Feed pictures, Status pictures and videos).
+      // A storage hiccup never blocks the deletion itself; it is reported so nothing is hidden.
+      let cleanup = "complete";
+      for (const bucket of ["avatars", "feed-media", "status-media"]) {
+        if (!(await removeFolder(bucket, u.id))) cleanup = "partial";
+      }
+      const { error } = await db.auth.admin.deleteUser(u.id);
+      return error ? json({ error: error.message }, 500) : json({ ok: true, cleanup });
+    }
+
+    // Everything below comes from the database trigger and needs the shared secret.
+    if (req.headers.get("x-push-secret") !== c.secret) return json({ error: "forbidden" }, 403);
+    const t = body.type, p = body.payload ?? {};
+    if (t === "purge") {
+      const { data: rows } = await db.from("media_trash").select("path").limit(200);
+      const paths = (rows ?? []).map((r) => r.path);
+      if (paths.length) { await db.storage.from("chat-media").remove(paths); await db.from("media_trash").delete().in("path", paths); }
+      return json({ purged: paths.length });
+    }
+    let msg: Record<string, string> | null = null;
+    if (t === "message") {
+      const { data: s } = await db.from("profiles").select("full_name").eq("id", p.sender_id).maybeSingle();
+      const { data: m } = await db.from("messages").select("body,deleted_at").eq("id", p.message_id).maybeSingle();
+      msg = { title: s?.full_name ?? "New message", body: String(m?.deleted_at ? "Message" : m?.body ?? "New message").slice(0, 140), tag: String(p.conversation_id ?? "chat") };
+    } else if (t === "support") msg = { title: "Shigo Support", body: "You have a new support message.", tag: "support" };
+    else if (t === "moderation") msg = { title: "Account notice", body: "Your account was updated. Open Shigo Connect for details.", tag: "account" };
+    else if (t === "ceo") msg = { title: "Message from the CEO", body: String(body.title ?? "Open Shigo Connect to read it."), tag: "updates" };
+    else if (t === "update") msg = { title: "Shigo Update", body: String(body.title ?? ""), tag: "updates" };
+    if (!msg) return json({ ok: true, skipped: true });
+    let q = db.from("push_subscriptions").select("*");
+    if (body.user_id) q = q.eq("user_id", body.user_id);
+    if (body.exclude) q = q.neq("user_id", body.exclude);
+    const { data: subs } = await q;
+    return json(await pushTo(subs ?? [], msg));
   } catch (e) {
-    console.log("router error", String((e as Error)?.message ?? e));
-    return text(JSON.stringify({ error: "router failed" }), 500);
+    return json({ error: String(e?.message ?? e) }, 500);
   }
 });
