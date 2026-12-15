@@ -265,6 +265,7 @@ select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--li
 .b{white-space:pre-wrap;word-break:break-word}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="glass.css">
 </head>
 <body>
 <noscript><main style="padding:24px;font-family:system-ui,sans-serif;max-width:640px;margin:0 auto"><h1>Shigo Connect</h1><p>Shigo Connect is a social networking and communication platform that helps people connect, communicate and build communities.</p><p><a href="founder.html">Meet the founder, Michael Olalekan</a></p><p>Please turn on JavaScript to use Shigo Connect.</p></main></noscript>
@@ -508,16 +509,33 @@ function viewApp(r) {
 
 /* 7. ROUTER — hash routes: welcome, login, register, chats, contacts, groups, alerts, profile, prefs */
 const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified", "pro", "contacts"];
+/* Scroll memory: render() rebuilds the whole page, which used to recreate the scrolling container at the top.
+   Before rebuilding we note where each scroll container is; after rebuilding we put it back, but only if it is still the same page and view. */
+const SCROLL_KEEP = ".page,.items,.cs-list";
+const viewKey = (r, root) => r + "|" + ((root.querySelector(".lh h2, .page h2") || {}).textContent || "");
+function scrollSnapshot(r, root) {
+  const s = { key: viewKey(r, root), y: {}, x: {} };
+  root.querySelectorAll(SCROLL_KEEP).forEach((el, i) => { if (el.scrollTop > 0) s.y[i + ":" + el.classList[0]] = el.scrollTop; });
+  root.querySelectorAll(".ststrip").forEach((el, i) => { if (el.scrollLeft > 0) s.x[i] = el.scrollLeft; });
+  return s;
+}
+function scrollRestore(r, root, s) {
+  if (!s || s.key !== viewKey(r, root)) return false;   // a different page or view: start at the top
+  root.querySelectorAll(SCROLL_KEEP).forEach((el, i) => { const y = s.y[i + ":" + el.classList[0]]; if (y) el.scrollTop = y; });
+  root.querySelectorAll(".ststrip").forEach((el, i) => { if (s.x[i]) el.scrollLeft = s.x[i]; });
+  return true;
+}
 function render() {
   let r = location.hash.slice(1) || "welcome";
   if (/^g-[0-9a-f-]{36}$/i.test(r) && state.session) { grp.deep = r.slice(2); history.replaceState(null, "", location.pathname + "#groups"); r = "groups"; }
   if (/^(fp-[0-9a-f-]{36}|pp-[a-z0-9_]{3,30})$/i.test(r) && state.session) { window.__feedDeep = r; history.replaceState(null, "", location.pathname + "#feed"); r = "feed"; }
   if (state.session && !appRoutes.includes(r)) r = "chats";
   if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
-  const root = document.getElementById("root");
+  const root = document.getElementById("root"), snap = scrollSnapshot(r, root);
   root.innerHTML = state.session && restricted() && !state.recovery ? viewRestricted() : state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
   if (appRoutes.includes(r)) { const m = root.querySelector(".main"); if (m) m.parentElement.style.minHeight = "0"; }
-  window.scrollTo(0, 0); document.body.classList.toggle("appmode", appRoutes.includes(r) && !state.recovery && !(state.session && restricted())); fitViewport(); afterRender();
+  if (!scrollRestore(r, root, snap)) window.scrollTo(0, 0);
+  document.body.classList.toggle("appmode", appRoutes.includes(r) && !state.recovery && !(state.session && restricted())); fitViewport(); afterRender();
 }
 const go = r => { location.hash === "#" + r ? render() : (location.hash = r); };
 window.addEventListener("hashchange", render);
@@ -525,7 +543,7 @@ window.addEventListener("hashchange", render);
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   const d = t.dataset;
-  if (d.go) go(d.go);
+  if (d.go) { const same = location.hash === "#" + d.go; go(d.go); if (same && t.closest(".bottom,.nav")) document.querySelectorAll(".page,.items").forEach(el => { el.scrollTop = 0; }); }   // tapping the tab you are already on still returns to the top
   else if ("demo" in d) { state.demo = true; state.open = false; go("chats"); }
   else if ("exit" in d) { state.demo = false; go("welcome"); }
   else if ("themeToggle" in d) { theme.toggle(); render(); }
