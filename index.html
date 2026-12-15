@@ -529,6 +529,7 @@ function render() {
   let r = location.hash.slice(1) || "welcome";
   if (/^g-[0-9a-f-]{36}$/i.test(r) && state.session) { grp.deep = r.slice(2); history.replaceState(null, "", location.pathname + "#groups"); r = "groups"; }
   if (/^(fp-[0-9a-f-]{36}|pp-[a-z0-9_]{3,30})$/i.test(r) && state.session) { window.__feedDeep = r; history.replaceState(null, "", location.pathname + "#feed"); r = "feed"; }
+  if (/^prefs-(account|security|privacy|notifications|appearance|verified|professional|about|delete)$/.test(r) && state.session) { window.__prefsPage = r.slice(6); r = "prefs"; } else window.__prefsPage = null;
   if (state.session && !appRoutes.includes(r)) r = "chats";
   if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
   const root = document.getElementById("root"), snap = scrollSnapshot(r, root);
@@ -565,6 +566,7 @@ document.addEventListener("click", e => {
   else if (d.st && typeof stAct === "function") stAct(d.st);
   else if (d.ins && typeof inAct === "function") inAct(d.ins);
   else if (d.mod && typeof modAct === "function") modAct(d.mod);
+  else if (d.pf && typeof pfAct === "function") pfAct(d.pf);
   else if ("forgot" in d) doForgot();
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
@@ -727,6 +729,7 @@ function viewMyProfile() {
   <p class="muted">Profile photos arrive with media storage in Stage 8.</p></div>`;
 }
 function viewPrefs() {
+  if (typeof viewSettings === "function") return viewSettings();
   const u = state.session.user, st = s3.settings || { show_online: true, show_last_seen: true }, cur = theme.get();
   const seg = [["light","Light"],["dark","Dark"],["system","System"]].map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-theme-set="${v}">${l}</button>`).join("");
   const sw = (k, l) => `<div class="tg"><span>${l}</span><button class="btn s" style="padding:6px 16px" data-s3="priv" data-id="${k}" aria-pressed="${st[k]}">${st[k] ? "On" : "Off"}</button></div>`;
@@ -2089,5 +2092,6 @@ if (window.supabase) subscribe(); else hideSplash();
 <script src="status.js" defer></script>
 <script src="insights.js" defer></script>
 <script src="moderation.js" defer></script>
+<script src="settings.js" defer></script>
 </body>
 </html>
