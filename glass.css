@@ -15,3 +15,6 @@ button{-webkit-tap-highlight-color:transparent}
 @keyframes skm{to{transform:translateX(100%)}}
 .sk-card{padding:14px;margin-bottom:12px}.sk-row{display:flex;gap:10px;align-items:center;margin-bottom:12px}.sk-av{width:44px;height:44px;border-radius:50%;flex:none}
 .sk-l{height:12px;margin:8px 0}.sk-img{height:180px;border-radius:16px;margin-top:10px}
+.pic.pic-ld{animation:picpulse 1.2s ease-in-out infinite}
+@keyframes picpulse{50%{opacity:.55}}
+.pic.pic-err{cursor:pointer;animation:none;object-fit:contain}

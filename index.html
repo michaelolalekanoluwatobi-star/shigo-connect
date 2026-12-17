@@ -127,13 +127,13 @@ a.lnk,.lnk{color:var(--brand);font-weight:700;cursor:pointer;background:none}
 .bottom .nbtn{flex:1;width:auto;font-size:10.5px;border-radius:10px}
 @media(min-width:900px){.nav{display:flex}.bottom{display:none}}
 .main{flex:1;min-width:0;display:flex}
-.list{width:100%;background:var(--surface);display:flex;flex-direction:column;min-width:0}
+.list{width:100%;background:var(--surface);display:flex;flex-direction:column;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}.list>*{flex-shrink:0}
 @media(min-width:900px){.list{width:340px;flex:none;border-right:1px solid var(--line)}}
 .lh{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
 .lh h2{font-size:22px;letter-spacing:-.02em}
 .search{margin:6px 16px 10px}
 .search input{border-radius:14px;background:var(--surface2);border-color:transparent}
-.items{overflow:auto;flex:1;padding:0 8px 8px}
+.items{overflow:visible;flex:none;padding:0 8px 8px}
 .item{width:100%;display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;text-align:left;transition:background .15s}
 .item:hover,.item.on{background:var(--surface2)}
 .item .t{flex:1;min-width:0}
@@ -443,6 +443,7 @@ function viewAuth(mode) {
   <form class="authbox" id="authform" novalidate data-mode="${mode}">
     <h2>${reg ? "Create your account" : "Welcome back"}</h2>
     <p class="muted">${reg ? "Registration is open to everyone." : "Log in with your email address."}</p>
+    ${typeof googleBtn === "function" ? googleBtn() : ""}
     ${reg ? `<label for="f-name">Full name</label><input id="f-name" type="text" autocomplete="name"><div class="err" data-e="name"></div>
     <label for="f-user">Username</label><input id="f-user" type="text" autocomplete="username" autocapitalize="none"><div class="err" data-e="user"></div>
     <label for="f-email">Email address</label><input id="f-email" type="email" autocomplete="email"><div class="err" data-e="email"></div>`
@@ -511,7 +512,7 @@ function viewApp(r) {
 const appRoutes = [...tabs.map(t => t[0]), "support", "admin", "verified", "pro", "contacts"];
 /* Scroll memory: render() rebuilds the whole page, which used to recreate the scrolling container at the top.
    Before rebuilding we note where each scroll container is; after rebuilding we put it back, but only if it is still the same page and view. */
-const SCROLL_KEEP = ".page,.items,.cs-list";
+const SCROLL_KEEP = ".page,.items,.list,.cs-list";
 const viewKey = (r, root) => r + "|" + ((root.querySelector(".lh h2, .page h2") || {}).textContent || "");
 function scrollSnapshot(r, root) {
   const s = { key: viewKey(r, root), y: {}, x: {} };
@@ -533,7 +534,7 @@ function render() {
   if (state.session && !appRoutes.includes(r)) r = "chats";
   if (!state.session && appRoutes.includes(r) && !state.demo) r = "welcome";
   const root = document.getElementById("root"), snap = scrollSnapshot(r, root);
-  root.innerHTML = state.session && restricted() && !state.recovery ? viewRestricted() : state.recovery ? viewRecover() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
+  root.innerHTML = state.session && restricted() && !state.recovery ? viewRestricted() : state.recovery ? viewRecover() : state.reset && !state.session && typeof viewReset === "function" ? viewReset() : r === "welcome" ? viewWelcome() : r === "login" || r === "register" ? viewAuth(r) : appRoutes.includes(r) ? viewApp(r) : viewWelcome();
   if (appRoutes.includes(r)) { const m = root.querySelector(".main"); if (m) m.parentElement.style.minHeight = "0"; }
   if (!scrollRestore(r, root, snap)) window.scrollTo(0, 0);
   document.body.classList.toggle("appmode", appRoutes.includes(r) && !state.recovery && !(state.session && restricted())); fitViewport(); afterRender();
@@ -544,7 +545,7 @@ window.addEventListener("hashchange", render);
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   const d = t.dataset;
-  if (d.go) { const same = location.hash === "#" + d.go; go(d.go); if (same && t.closest(".bottom,.nav")) document.querySelectorAll(".page,.items").forEach(el => { el.scrollTop = 0; }); }   // tapping the tab you are already on still returns to the top
+  if (d.go) { const same = location.hash === "#" + d.go; go(d.go); if (same && t.closest(".bottom,.nav")) document.querySelectorAll(".page,.items,.list").forEach(el => { el.scrollTop = 0; }); }   // tapping the tab you are already on still returns to the top
   else if ("demo" in d) { state.demo = true; state.open = false; go("chats"); }
   else if ("exit" in d) { state.demo = false; go("welcome"); }
   else if ("themeToggle" in d) { theme.toggle(); render(); }
@@ -568,6 +569,8 @@ document.addEventListener("click", e => {
   else if (d.mod && typeof modAct === "function") modAct(d.mod);
   else if (d.pf && typeof pfAct === "function") pfAct(d.pf);
   else if ("forgot" in d) doForgot();
+  else if ("google" in d && typeof authService.google === "function") authService.google();
+  else if (d.ac && typeof acAct === "function") acAct(d.ac);
   else if ("signout" in d) { removePush().finally(() => authService.signOut()); }
 });
 document.addEventListener("input", e => {
@@ -620,6 +623,7 @@ function handleAuth(ev, s) {
 function subscribe() { if (sub) sub.unsubscribe(); sub = client().auth.onAuthStateChange(handleAuth).data.subscription; }
 async function doForgot() {
   const el = document.getElementById("f-id"), email = el ? el.value.trim() : "";
+  if (typeof resetOpen === "function") return resetOpen(email);
   if (!/^\S+@\S+\.\S+$/.test(email)) return showMsg("Type your email address in the box above first, then tap Forgot password again.");
   await authService.resetPassword(email);
   showMsg("If an account exists for that email, a password reset link is on its way.");
@@ -1177,21 +1181,42 @@ async function sendFiles(list) {
   chat.replyTo = null;
 }
 const mediaUrl = {};
-const picHtml = m => isVoice(m) ? voiceHtml(m) : m.media_path ? `<img class="pic" data-mp="${esc(m.media_path)}" ${m.preview ? `src="${m.preview}"` : mediaUrl[m.media_path] ? `src="${mediaUrl[m.media_path]}"` : ""} alt="Photo" style="display:block;max-width:100%;max-height:300px;min-width:140px;min-height:100px;border-radius:12px;margin:0 0 4px;background:rgba(127,127,127,.2);object-fit:cover">` : "";
+const picHtml = m => isVoice(m) ? voiceHtml(m) : m.media_path ? `<img class="pic${m.preview || mediaUrl[m.media_path] ? "" : " pic-ld"}" data-mp="${esc(m.media_path)}" ${m.preview ? `src="${m.preview}"` : mediaUrl[m.media_path] ? `src="${mediaUrl[m.media_path]}"` : ""} alt="Photo" style="display:block;max-width:100%;max-height:300px;min-width:140px;min-height:100px;border-radius:12px;margin:0 0 4px;background:rgba(127,127,127,.2);object-fit:cover">` : "";
 async function fetchReact() {
   const ids = chat.msgs.map(m => m.id); if (!ids.length) return;
   const { data } = await client().from("message_reactions").select("message_id,user_id,emoji").in("message_id", ids);
   chat.react = {}; (data || []).forEach(r => { (chat.react[r.message_id] = chat.react[r.message_id] || []).push(r); });
 }
-async function hydrateMedia() {
-  const need = [...new Set([...document.querySelectorAll("img[data-mp]:not([src])")].map(i => i.dataset.mp).filter(x => !mediaUrl[x]))];
-  if (need.length) { const { data } = await client().storage.from("chat-media").createSignedUrls(need, 21600); (data || []).forEach(d => { if (d.signedUrl) mediaUrl[d.path] = d.signedUrl; }); }
-  document.querySelectorAll("img[data-mp]:not([src])").forEach(i => {
-    if (!mediaUrl[i.dataset.mp]) return;
-    i.onload = () => { const m = document.getElementById("msgs"); if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 420) m.scrollTop = m.scrollHeight; };
-    i.src = mediaUrl[i.dataset.mp];
+const mediaErr = {}, mediaAt = {};
+const PIC_FAIL = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="280" height="140"><rect width="100%" height="100%" rx="14" fill="#88888833"/><text x="50%" y="46%" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#888">Photo unavailable</text><text x="50%" y="64%" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">Tap to try again</text></svg>');
+function picFail(i) { i.classList.remove("pic-ld"); i.classList.add("pic-err"); i.src = PIC_FAIL; }
+function picRetry(i) { const p = i.dataset.mp; if (p) { delete mediaUrl[p]; delete mediaErr[p]; i.dataset.tried = ""; i.classList.remove("pic-err"); i.classList.add("pic-ld"); i.removeAttribute("src"); hydrateMedia(); } else if (i.dataset.orig) { i.classList.remove("pic-err"); i.src = i.dataset.orig + (i.dataset.orig.includes("?") ? "&" : "?") + "r=" + Date.now(); } }
+async function hydrateMedia() {   // gives every photo bubble its picture; never leaves a silent grey box
+  const waiting = () => [...document.querySelectorAll("img[data-mp]")].filter(i => !i.getAttribute("src"));
+  const need = [...new Set(waiting().map(i => i.dataset.mp))].filter(p => !mediaUrl[p] || Date.now() - (mediaAt[p] || 0) > 19800e3);   // sign again before a 6-hour link runs out
+  if (need.length) {
+    try {
+      const { data, error } = await client().storage.from("chat-media").createSignedUrls(need, 21600);
+      if (error) throw error;
+      (data || []).forEach(d => { if (d.signedUrl) { mediaUrl[d.path] = d.signedUrl; mediaAt[d.path] = Date.now(); delete mediaErr[d.path]; } else mediaErr[d.path] = d.error || "unavailable"; });
+      need.forEach(p => { if (!mediaUrl[p] && !mediaErr[p]) mediaErr[p] = "unavailable"; });
+    } catch (e) { need.forEach(p => { mediaErr[p] = "network"; }); }
+  }
+  waiting().forEach(i => {
+    const p = i.dataset.mp;
+    if (mediaUrl[p]) { i.classList.remove("pic-err"); i.onload = () => { i.classList.remove("pic-ld"); const m = document.getElementById("msgs"); if (m && m.scrollHeight - m.scrollTop - m.clientHeight < 420) m.scrollTop = m.scrollHeight; }; i.src = mediaUrl[p]; }
+    else if (mediaErr[p]) picFail(i);
   });
 }
+document.addEventListener("error", e => {   // a picture that fails to load gets one automatic retry with a fresh link, then a tap-to-retry placeholder
+  const i = e.target; if (!i || i.tagName !== "IMG" || i.classList.contains("pic-err")) return;
+  if (i.dataset.mp) { if (!i.dataset.tried) { i.dataset.tried = "1"; delete mediaUrl[i.dataset.mp]; i.removeAttribute("src"); hydrateMedia(); } else picFail(i); }
+  else if (i.classList.contains("fp-img")) { i.dataset.orig = i.dataset.orig || i.src; picFail(i); }
+}, true);
+document.addEventListener("click", e => { const i = e.target.closest && e.target.closest("img.pic-err"); if (!i) return; e.stopImmediatePropagation(); e.preventDefault(); picRetry(i); }, true);
+const picRetryAll = () => document.querySelectorAll("img.pic-err").forEach(picRetry);
+addEventListener("online", picRetryAll);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { hydrateMedia(); } });
 document.addEventListener("change", e => {
   if (e.target.id === "avf" && e.target.files[0]) uploadAvatar(e.target.files[0]);
   if (e.target.id === "mf" && e.target.files.length) { sendFiles(e.target.files); e.target.value = ""; }
@@ -2093,5 +2118,6 @@ if (window.supabase) subscribe(); else hideSplash();
 <script src="insights.js" defer></script>
 <script src="moderation.js" defer></script>
 <script src="settings.js" defer></script>
+<script src="account.js" defer></script>
 </body>
 </html>
