@@ -202,6 +202,7 @@ async function proApi(body) {
 const proSubActive = () => { const s = proS.me && proS.me.subscription; return !!(s && s.pro_until && new Date(s.pro_until) > new Date()); };
 function proBillingHtml() {
   const me = proS.me, s = me.subscription, act = proSubActive(), locked = act && s.auto_renew, B = proS.bill;
+  if (s && s.plan === "founder") return `<div class="card"><h3>Shigo Professional plan</h3><div class="tg"><span>Status</span><b>Active</b></div><div class="tg"><span>Plan</span><b>Founder access</b></div><div class="tg"><span>Expires</span><b>Never</b></div><p class="muted" style="font-size:13px;margin-top:10px">Founder access is permanent and needs no payment. Shigo Verified is a separate service and is not affected.</p></div>`;   // display only: the access itself is decided by the database
   const verified = typeof svActive === "function" && svActive();
   const msg = B.result && B.result.state === "cancelled" ? "Payment cancelled. You haven’t been charged." : B.result && B.result.state === "failed" ? "We couldn’t confirm that payment." + (B.result.ref ? " Reference: " + B.result.ref + "." : "") + " If you were charged, contact support." : B.note;
   const lbl = { active: "Active", non_renewing: "Active, won’t renew", past_due: "Payment failed, please renew", expired: "Expired", cancelled: "Cancelled", inactive: "Not subscribed" };
