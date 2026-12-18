@@ -11,13 +11,20 @@ const cors = {
 };
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const fail = (step: string, e: unknown, status = 500) => {   // writes the exact reason to the function logs and returns it to the app
+  const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
+  console.error("chat-media", step, msg);
+  return json({ error: step + ": " + msg, step }, status);
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
+  try {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
-  const { data: u } = await db.auth.getUser(token);
+  const { data: u, error: ue } = await db.auth.getUser(token);
+  if (ue) console.error("chat-media", "sign-in check", ue.message);
   if (!u?.user) return json({ error: "Please sign in." }, 401);
   let body: { paths?: unknown };
   try { body = await req.json(); } catch (_e) { return json({ error: "Bad request." }, 400); }
@@ -28,12 +35,12 @@ Deno.serve(async (req) => {
   let member = new Set<string>();
   if (cids.length) {
     const { data, error } = await db.from("conversation_members").select("conversation_id").eq("user_id", u.user.id).in("conversation_id", cids);
-    if (error) return json({ error: "Membership check failed: " + error.message }, 500);
+    if (error) return fail("membership", error);
     member = new Set((data || []).map((m: { conversation_id: string }) => m.conversation_id));
   }
   const allowed = paths.filter((p) => member.has(p.split("/")[0]));
   const signed = allowed.length ? await db.storage.from("chat-media").createSignedUrls(allowed, 21600) : { data: [], error: null };
-  if (signed.error) return json({ error: "Storage: " + signed.error.message }, 500);
+  if (signed.error) return fail("storage", signed.error);
   const by = new Map((signed.data || []).map((d: { path: string; signedUrl: string | null; error: string | null }) => [d.path, d]));
   const items = paths.map((p) => {
     if (!member.has(p.split("/")[0])) return { path: p, error: "not_member" };
@@ -41,4 +48,5 @@ Deno.serve(async (req) => {
     return d?.signedUrl ? { path: p, url: d.signedUrl } : { path: p, error: "missing_file", detail: d?.error || "" };
   });
   return json({ items });
+  } catch (e) { return fail("unexpected", e); }
 });
