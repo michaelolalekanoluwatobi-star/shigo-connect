@@ -1187,10 +1187,18 @@ async function fetchReact() {
   const { data } = await client().from("message_reactions").select("message_id,user_id,emoji").in("message_id", ids);
   chat.react = {}; (data || []).forEach(r => { (chat.react[r.message_id] = chat.react[r.message_id] || []).push(r); });
 }
-const mediaErr = {}, mediaAt = {};
-const PIC_FAIL = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="280" height="140"><rect width="100%" height="100%" rx="14" fill="#88888833"/><text x="50%" y="46%" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#888">Photo unavailable</text><text x="50%" y="64%" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">Tap to try again</text></svg>');
-function picFail(i) { i.classList.remove("pic-ld"); i.classList.add("pic-err"); i.src = PIC_FAIL; }
+const mediaErr = {}, mediaAt = {}, mediaWhy = {};
+const PIC_REASON = { missing_file: "The photo file is gone", not_member: "You no longer have access", network: "No connection", helper_missing: "Photo access refused", helper: "Couldn’t reach Shigo", unavailable: "Link refused" };
+const picFailSrc = why => "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="280" height="150"><rect width="100%" height="100%" rx="14" fill="#88888833"/><text x="50%" y="40%" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#888">Photo unavailable</text><text x="50%" y="58%" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#888">' + String(why).replace(/[<>&"]/g, "") + '</text><text x="50%" y="78%" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#888">Tap to try again</text></svg>');
+function picFail(i) { const p = i.dataset.mp, why = (p && PIC_REASON[mediaErr[p]]) || "Couldn’t load the picture"; i.classList.remove("pic-ld"); i.classList.add("pic-err"); i.title = (p && mediaWhy[p]) || why; i.src = picFailSrc(why); }
 function picRetry(i) { const p = i.dataset.mp; if (p) { delete mediaUrl[p]; delete mediaErr[p]; i.dataset.tried = ""; i.classList.remove("pic-err"); i.classList.add("pic-ld"); i.removeAttribute("src"); hydrateMedia(); } else if (i.dataset.orig) { i.classList.remove("pic-err"); i.src = i.dataset.orig + (i.dataset.orig.includes("?") ? "&" : "?") + "r=" + Date.now(); } }
+async function mediaViaHelper(paths) {   // Shigo's own server step: checks you are in the chat, then signs the links itself
+  const { data: ss } = await client().auth.getSession(), tk = ss && ss.session && ss.session.access_token;
+  const r = await fetch(config.supabaseUrl + "/functions/v1/chat-media", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tk, apikey: config.supabaseAnonKey }, body: JSON.stringify({ paths }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || "helper " + r.status); e.code = r.status === 404 ? "helper_missing" : "helper"; throw e; }
+  return j.items || [];
+}
 async function hydrateMedia() {   // gives every photo bubble its picture; never leaves a silent grey box
   const waiting = () => [...document.querySelectorAll("img[data-mp]")].filter(i => !i.getAttribute("src"));
   const need = [...new Set(waiting().map(i => i.dataset.mp))].filter(p => !mediaUrl[p] || Date.now() - (mediaAt[p] || 0) > 19800e3);   // sign again before a 6-hour link runs out
@@ -1198,9 +1206,14 @@ async function hydrateMedia() {   // gives every photo bubble its picture; never
     try {
       const { data, error } = await client().storage.from("chat-media").createSignedUrls(need, 21600);
       if (error) throw error;
-      (data || []).forEach(d => { if (d.signedUrl) { mediaUrl[d.path] = d.signedUrl; mediaAt[d.path] = Date.now(); delete mediaErr[d.path]; } else mediaErr[d.path] = d.error || "unavailable"; });
-      need.forEach(p => { if (!mediaUrl[p] && !mediaErr[p]) mediaErr[p] = "unavailable"; });
-    } catch (e) { need.forEach(p => { mediaErr[p] = "network"; }); }
+      (data || []).forEach(d => { if (d.signedUrl) { mediaUrl[d.path] = d.signedUrl; mediaAt[d.path] = Date.now(); delete mediaErr[d.path]; } else { mediaErr[d.path] = "unavailable"; mediaWhy[d.path] = d.error || "refused"; } });
+    } catch (e) { need.forEach(p => { mediaErr[p] = /fetch|network/i.test(String(e && e.message)) ? "network" : "unavailable"; mediaWhy[p] = String(e && e.message || e); }); }
+    const failed = need.filter(p => !mediaUrl[p]);
+    if (failed.length) {
+      try { (await mediaViaHelper(failed)).forEach(it => { if (it.url) { mediaUrl[it.path] = it.url; mediaAt[it.path] = Date.now(); delete mediaErr[it.path]; } else { mediaErr[it.path] = it.error || "unavailable"; if (it.detail) mediaWhy[it.path] = it.detail; } }); }
+      catch (e) { failed.forEach(p => { if (mediaErr[p] !== "network") mediaErr[p] = e.code || "helper"; mediaWhy[p] = (mediaWhy[p] ? mediaWhy[p] + " | " : "") + String(e.message); }); }
+    }
+    need.forEach(p => { if (!mediaUrl[p] && !mediaErr[p]) mediaErr[p] = "unavailable"; });
   }
   waiting().forEach(i => {
     const p = i.dataset.mp;
@@ -1978,7 +1991,7 @@ async function vnToggle(id, frac) {
   }
   vnStop(); vn.id = id; vn.err = null; vn.loading = true; vnRender(id);   // only one voice note plays at a time
   let url = m.preview || mediaUrl[m.media_path];
-  if (!url) { const { data } = await client().storage.from("chat-media").createSignedUrl(m.media_path, 21600); url = data && data.signedUrl; if (url) mediaUrl[m.media_path] = url; }
+  if (!url) { const { data } = await client().storage.from("chat-media").createSignedUrl(m.media_path, 21600); url = data && data.signedUrl; if (!url) { try { const it = await mediaViaHelper([m.media_path]); url = it[0] && it[0].url; } catch (e) {} } if (url) mediaUrl[m.media_path] = url; }
   if (vn.id !== id) return;
   if (!url) { vn.loading = false; vn.err = id; vnRender(id); return; }
   const a = new Audio(url); a.preload = "auto"; a.playbackRate = vn.rate; vn.audio = a;
