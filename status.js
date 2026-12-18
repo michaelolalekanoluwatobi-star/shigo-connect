@@ -4,9 +4,44 @@ const ST_BG = ["linear-gradient(135deg,#2f5bff,#1b3ed1)", "linear-gradient(135de
 const ST_EMO = ["❤️", "😂", "😮", "😢", "👍", "🙏", "🔥"];
 const stCache = new Map();
 async function stUrl(path) {
-  const hit = stCache.get(path); if (hit && hit.exp > Date.now()) return hit.url;
-  const { data } = await client().storage.from("status-media").createSignedUrl(path, 3600);
-  if (data && data.signedUrl) { stCache.set(path, { url: data.signedUrl, exp: Date.now() + 3300e3 }); return data.signedUrl; } return "";
+  const hit = stCache.get(path);
+  if (hit && hit.exp > Date.now()) {
+    return hit.url;
+  }
+  try {
+    const { data, error } = await client()
+      .storage
+      .from("status-media")
+      .createSignedUrl(path, 3600);
+    if (error) {
+      console.error("SHIGO STATUS MEDIA ERROR:", {
+        message: error.message,
+        statusCode: error.statusCode,
+        error,
+        path
+      });
+      return "";
+    }
+    if (!data || !data.signedUrl) {
+      console.error("SHIGO STATUS: No signed URL returned.", {
+        path,
+        data
+      });
+      return "";
+    }
+    stCache.set(path, {
+      url: data.signedUrl,
+      exp: Date.now() + 3300e3
+    });
+    return data.signedUrl;
+  } catch (err) {
+    console.error("SHIGO STATUS SIGNED URL EXCEPTION:", {
+      message: err?.message || String(err),
+      path,
+      error: err
+    });
+    return "";
+  }
 }
 (function () {
   const css = document.createElement("style");
