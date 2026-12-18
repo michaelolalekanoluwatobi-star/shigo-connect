@@ -20,6 +20,10 @@ async function stUrl(path) {
         error,
         path
       });
+      alert(`SHIGO STATUS MEDIA ERROR:
+Message: ${error.message || String(error)}
+Status code: ${error.statusCode ?? "unknown"}
+Path: ${path}`);
       return "";
     }
     if (!data || !data.signedUrl) {
@@ -27,6 +31,8 @@ async function stUrl(path) {
         path,
         data
       });
+      alert(`SHIGO STATUS: No signed URL was returned.
+Path: ${path}`);
       return "";
     }
     stCache.set(path, {
@@ -35,11 +41,14 @@ async function stUrl(path) {
     });
     return data.signedUrl;
   } catch (err) {
+    const message = err?.message || String(err);
     console.error("SHIGO STATUS SIGNED URL EXCEPTION:", {
-      message: err?.message || String(err),
+      message,
       path,
       error: err
     });
+    alert(`SHIGO STATUS SIGNED URL EXCEPTION:
+${message}`);
     return "";
   }
 }
